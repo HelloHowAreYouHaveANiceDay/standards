@@ -504,15 +504,32 @@ export function offerAmounts(s) {
 }
 
 export function checkConsistentOffer(s) {
+  // A page may sell more than one product (a single report and a multi-address pack), so prices are compared per
+  // offer, not page-wide: (1) all priced CTAs inside one `offer` block agree; (2) a sticky-offer repeats the price of
+  // an inline offer CTA; (3) an open checkout's heading/total repeat the price of an inline offer CTA and each other.
   const src = offerAmounts(s);
-  const distinct = [...new Set(src.map((x) => x.amount))];
   if (src.length < 2) return mk('M3', null, { message: 'fewer than two priced offer parts shown', measured: { amounts: src.map((x) => ({ role: x.role, amount: fmtCents(x.amount) })) } });
-  const ok = distinct.length === 1;
+  const offers = byRole(s, 'offer').filter((o) => o.vis);
+  const inline = src.filter((x) => x.role === 'offer-cta' && !byRole(s, 'sticky-offer').some((st) => ancestorsOf(s, x.e).has(st.i)));
+  const inlineAmounts = new Set(inline.map((x) => x.amount));
+  const problems = [];
+  for (const o of offers) {
+    const mine = inline.filter((x) => ancestorsOf(s, x.e).has(o.i));
+    const d = [...new Set(mine.map((x) => x.amount))];
+    if (d.length > 1) problems.push({ why: `one offer shows ${d.map(fmtCents).join(' and ')}`, parts: mine });
+  }
+  const sticky = src.filter((x) => x.role === 'sticky-offer' || (x.role === 'offer-cta' && byRole(s, 'sticky-offer').some((st) => ancestorsOf(s, x.e).has(st.i))));
+  for (const x of sticky) if (inlineAmounts.size && !inlineAmounts.has(x.amount)) problems.push({ why: `sticky bar ${fmtCents(x.amount)} matches no inline offer`, parts: [x] });
+  const panel = src.filter((x) => x.role === 'checkout-heading' || x.role === 'checkout-total');
+  const pd = [...new Set(panel.map((x) => x.amount))];
+  if (pd.length > 1) problems.push({ why: `checkout heading/total disagree: ${pd.map(fmtCents).join(' vs ')}`, parts: panel });
+  for (const x of panel) if (inlineAmounts.size && !inlineAmounts.has(x.amount)) problems.push({ why: `checkout ${fmtCents(x.amount)} matches no inline offer`, parts: [x] });
+  const ok = problems.length === 0;
   return mk('M3', ok, {
     measured: { amounts: src.map((x) => ({ role: x.role, selector: x.e.sel, amount: fmtCents(x.amount) })) },
-    threshold: 'offer-cta, sticky-offer, checkout-heading and checkout-total show the same first $ amount',
-    message: ok ? '' : `offer prices disagree: ${src.map((x) => `${x.role} ${fmtCents(x.amount)}`).join(', ')}`,
-    elements: ok ? [] : src.map((x) => elRef(x.e)),
+    threshold: 'per offer: its CTAs agree; sticky bar and open checkout repeat an inline offer price',
+    message: ok ? '' : problems.map((p) => p.why).join('; '),
+    elements: ok ? [] : problems.flatMap((p) => p.parts.map((x) => elRef(x.e))),
   });
 }
 

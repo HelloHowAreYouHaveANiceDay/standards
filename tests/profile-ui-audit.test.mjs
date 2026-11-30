@@ -212,7 +212,12 @@ test('M3 one consistent offer: first amount (or price descendant) agrees across 
   const same = a.checkConsistentOffer(snap(fixEls([el({ role: 'offer-cta', text: 'Report $9' }), el({ role: 'sticky-offer', text: 'Buy $9.00' }), el({ role: 'checkout-total', text: 'Total $9' })])));
   assert.equal(same.status, 'pass'); assert.equal(same.measured.amounts.length, 3);
   const diff = a.checkConsistentOffer(snap(fixEls([el({ role: 'offer-cta', text: '4 reports $36' }), el({ role: 'sticky-offer', text: 'Get it $9' })])));
-  assert.equal(diff.status, 'fail'); assert.match(diff.message, /offer-cta \$36, sticky-offer \$9/);
+  assert.equal(diff.status, 'fail'); assert.match(diff.message, /sticky bar \$9 matches no inline offer/);
+  // Two products on one page (single report + pack) are fine when each offer, the sticky bar and the panel agree.
+  const two = a.checkConsistentOffer(snap(fixEls([el({ role: 'offer' }), el({ role: 'offer-cta', text: 'Report $9', parent: 0 }), el({ role: 'offer' }), el({ role: 'offer-cta', text: 'All 4 - $18', parent: 2 }), el({ role: 'checkout-total', text: '$18 total' })])));
+  assert.equal(two.status, 'pass', two.message);
+  const panelOff = a.checkConsistentOffer(snap(fixEls([el({ role: 'offer-cta', text: 'Report $9' }), el({ role: 'checkout-heading', text: 'Pack - $18' }), el({ role: 'checkout-total', text: '$19 total' })])));
+  assert.equal(panelOff.status, 'fail'); assert.match(panelOff.message, /checkout heading\/total disagree/);
   const viaPrice = a.checkConsistentOffer(snap(fixEls([el({ role: 'offer-cta', text: 'was $49 now $29' }), el({ role: 'price', text: '$29', parent: 0 }), el({ role: 'checkout-heading', text: 'Report - $29' })])));
   assert.equal(viaPrice.status, 'pass');
   assert.equal(a.checkConsistentOffer(snap(fixEls([el({ role: 'offer-cta', text: '$9' })]))).status, 'skip');
