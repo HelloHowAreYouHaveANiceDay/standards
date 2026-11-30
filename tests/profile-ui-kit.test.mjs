@@ -51,7 +51,7 @@ const ids = (found, level) => found.filter((f) => f.level === level).map((f) => 
 
 test('contract.json: section N roles, section B pairs, floors', () => {
   assert.equal(contract.version, '1.0.0');
-  assert.deepEqual(contract.categories, ['color', 'font', 'font-size', 'space', 'size', 'radius', 'shadow']);
+  assert.deepEqual(contract.categories.filter((c) => c !== 'breakpoint'), ['color', 'font', 'font-size', 'space', 'size', 'radius', 'shadow'], '1.3.0 adds only breakpoint');
   assert.equal(contract.required.color.length, 12);
   assert.deepEqual(contract.required.space, ['1', '2', '3', '4', '5', '6']);
   assert.deepEqual(contract.floors, { unit: 4, touchMinPx: 44, focusRingPx: 2 });
@@ -212,7 +212,8 @@ test('converging pack: vendored folder checks, spot-only own tokens, themes inhe
     ...over,
   });
   const found = l.lint(repo(files()));
-  assert.deepEqual(found.map((f) => `${f.level} ${f.rule}`), HAS_BRAND ? ['WARN UK9'] : [], 'only the missing-brand WARN (1.2.0)');
+  // 1.3.0 adds the no-breakpoints-block WARN (UK14); this converging pack has none
+  assert.deepEqual(found.map((f) => `${f.level} ${f.rule}`).filter((x) => x !== 'WARN UK14'), HAS_BRAND ? ['WARN UK9'] : [], 'only the missing-brand WARN (1.2.0)');
   assert.ok(at(l.lint(repo(files({ [`${V}/extra.css`]: 'x' }))), 'FAIL', 'UK1', /extra\.css: is not listed in SHA256SUMS/));
   assert.ok(at(l.lint(repo(files({ [`${V}/base.css`]: `${base}/* edit */\n` }))), 'FAIL', 'UK1', /base\.css: does not match SHA256SUMS/));
   assert.ok(at(l.lint(repo(files({ [`${V}/SHA256SUMS`]: '' }))), 'FAIL', 'UK1', /tokens\.css: is not listed in SHA256SUMS/));
