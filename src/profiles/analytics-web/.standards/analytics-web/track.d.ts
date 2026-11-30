@@ -13,3 +13,7 @@ export function initAnalytics(plan: AnalyticsPlan): boolean;
 export function initSnippet(plan: AnalyticsPlan): string;
 export function track(name: string, params?: Record<string, string | number | boolean>): void;
 export function visitId(): string | null;
+export type TrafficType = 'test' | 'internal';
+export function trafficType(): TrafficType | null;
+export function trafficHeaders(): Record<string, string>;
+export function requestTraffic(headers: Headers | Record<string, string | undefined>): { traffic: TrafficType | null; ua_class: string | null };

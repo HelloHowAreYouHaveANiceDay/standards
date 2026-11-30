@@ -1,0 +1,6 @@
+b1ff5a16e845396fea3cc7922a149cd03c358a912d3eca81ae01991860615f30  .standards/analytics-web/RULES.md
+f19b92e9e8b3582df44b55b973677f9048b3b78e32eeaf3e0960fe48971b85df  .standards/analytics-web/check.json
+5407eb451e79785226799197a7b34fcbc843188607b941c666acb6689e488b8e  .standards/analytics-web/lint.mjs
+ca8b67b0f10de36e7835b5445b44e6da5b67fd35cd08ed8efd1a4180c7288367  .standards/analytics-web/plan.schema.json
+9ac218e3ddd937b277ddda2f39337fc264b065f41200eae15be5444e9e1f6582  .standards/analytics-web/track.d.ts
+680aa909191acd9a3481b4a552497138567d14a25909c177513663659ba6110b  .standards/analytics-web/track.mjs

@@ -2,7 +2,7 @@
 
 Applies to every web property we run. Scope is user-side analytics: browser events, GA4, Search Console, Bing
 Webmaster Tools, first-party AE/D1 product events and their warehouse landing. Server error logging is a separate
-standard. Offline lint: the `analytics-web` profile (`.standards/analytics-web/`, rules A1-A8, see its RULES.md). Live
+standard. Offline lint: the `analytics-web` profile (`.standards/analytics-web/`, rules A1-A11, see its RULES.md). Live
 check: `scripts/analytics-audit.mjs` (section 9). Spec: wiki `projects/spec--analytics-standard.md` (v2).
 
 ## 1. Ladder and triggers
@@ -76,14 +76,14 @@ Expect cookieless pings to lower GA4 user counts in the region. [Consent Mode v2
 1. Add it to `analytics.plan.json`: name, `stage`, `sinks`, params with enums, `key_event` and `"dim": true` where
    needed. The plan is the source for key events and custom dimensions.
 2. Send it through `track(name, params)` (or a plan `wrapper`). Literal names only.
-3. `node .standards/check.mjs </dev/null` must exit 0 (lint A1-A8).
+3. `node .standards/check.mjs </dev/null` must exit 0 (lint A1-A11).
 4. After merge, the coordinator registers the key event / custom dims in GA4 (admin writes are never in a PR) and runs
    the audit: G1/G2 must PASS and G3 passes once the event has fired in prod.
 
 ## 7. Offline lint
 
-`analytics-web` rules A1-A8 run in `check.mjs`; A1 FAILs, A2-A8 WARN in 1.0.0 and flip to FAIL in 1.1.0 once
-followers are clean. Suppress one finding with `standards: analytics-ok -- <reason>`.
+`analytics-web` rules A1-A11 run in `check.mjs`; A1 FAILs, A2-A11 WARN in 1.x and flip to FAIL in 2.0.0 (unchanged
+code can newly fail, so a major) once followers are clean. Suppress one finding with `standards: analytics-ok -- <reason>`.
 
 ## 8. Studio-side admin steps (coordinator, token-bound)
 
@@ -93,10 +93,13 @@ Not in any follower PR. The audit prints this list after its results.
 2. Data redaction on every web stream: query keys `address, lat, lng, lon, q, query, email, phone, name, zip`.
 3. Data filters: developer traffic (Exclude) and web hostname (Include only the plan's `hosts`), created in Testing,
    switched to Active after 48 h shows only dev rows. Active filters are permanent: a wrong hostname filter drops prod data.
-4. Unwanted referrals: `checkout.stripe.com` on every property with a checkout.
-5. From each merged plan: key events, custom dims; archive default `purchase` where no `pay` event exists.
-6. Verify the bimcli.com web stream and the smalltigergroup.com home-page tag.
-7. Monthly Bing AI Performance snapshot (no API; bro recipe in ai-search-visibility).
+4. Internal traffic (section 11, T2/T4): keep the default `internal` traffic_type rule and add an "Internal Traffic"
+   data filter (Exclude, value `internal`). Testing first, Active once Explore shows only staff rows. A household-IP
+   condition on the rule is optional and only a backstop.
+5. Unwanted referrals: `checkout.stripe.com` on every property with a checkout.
+6. From each merged plan: key events, custom dims; archive default `purchase` where no `pay` event exists.
+7. Verify the bimcli.com web stream and the smalltigergroup.com home-page tag.
+8. Monthly Bing AI Performance snapshot (no API; bro recipe in ai-search-visibility).
 
 ## 9. Live audit (`scripts/analytics-audit.mjs`)
 
@@ -131,6 +134,17 @@ Exit 0 clean, 1 any FAIL, 3 no FAIL but something unreachable, 2 usage.
 Run it at adoption, after admin changes, and as the live acceptance of each follower PR. Not in CI: its findings
 describe a property, not a commit.
 
+Data filters are not readable by the audit (the GA4 Admin API exposes no data-filter resource we use), so check them by
+hand after each admin change:
+
+1. Admin > Data collection and modification > Data filters: "Developer traffic" (Exclude) and "Internal Traffic"
+   (Exclude, `traffic_type` = `internal`) exist; note each state (Testing / Active / Inactive).
+2. Open the site with `?eb_internal=1` in a staff browser, click through, wait 24-36 h.
+3. Explore > Free form: rows `Test data filter name`, `Event name`; value `Event count`. While a filter is in Testing,
+   only staff events may carry its name. Then switch it to Active (permanent, forward only).
+4. Clear the flag with `?eb_internal=0`. A harness browser (`everbeach-test/` UA) sends nothing to GA4; its first-party
+   rows carry `client_kind = test`.
+
 ## 10. Incident runbook: personal data found in analytics
 
 1. Confirm with G6 (which key names, how many views) and a GA4 exploration on the page-path dimension.
@@ -139,6 +153,38 @@ describe a property, not a commit.
 4. Re-run the audit; G6 shows the key only as `(redacted)` once both layers hold.
 5. Old rows are not deleted on request: they age out with 14-month retention. Record the leak window and the fix in the
    owner's log.
+
+## 11. Test and internal traffic (T1-T5)
+
+Our own smoke runs, Playwright specs and manual checks hit production. Unmarked, they inflate "human" lookups, and a test
+that sends `ChatGPT-User` from our own network looks like a spoofed agent (OpenAI publishes ChatGPT-User's IP ranges).
+The fix is one label set at the source, read the same way by every sink, kept as a flag and never used to delete rows.
+Brief: local `source--test-traffic-segmentation-2026-11`.
+
+| Rule | What | Why |
+|---|---|---|
+| T1 Harnesses | Smoke scripts, Playwright/e2e against any deployed env, uptime checks and agent self-tests send header `x-eb-traffic: test` and a UA that contains `everbeach-test/<ver>` (Playwright: `use.userAgent` = device UA + ` everbeach-test/1.0`, `use.extraHTTPHeaders`). They never send a real bot UA (`ChatGPT-User`, `Googlebot`, ...). To exercise a bot code path, send `x-eb-ua-class: <class>` (e.g. `ai-user-fetch`); servers honour it only together with `x-eb-traffic: test`. Or test locally. | Synthetic-monitoring vendors mark their robots with a UA token plus a header (Datadog `Datadog/Synthetics` + `sec-datadog`, Checkly `Checkly/<id>`) [Datadog synthetic bots, Checkly allowlisting]. RFC 9110 asks implementations not to use other products' UA tokens [RFC 9110 User-Agent]. Real bots are verified by IP, so a borrowed bot UA reads as spoofed [OpenAI bots, Google verify crawlers]. |
+| T2 Staff browsers | Any page with `?eb_internal=1` stores `localStorage eb_traffic=internal` (`?eb_internal=0` clears). `track.mjs` then adds `traffic_type: 'internal'` to the GA4 config (every event), adds `traffic_type` to PostHog events at tier 2, and `trafficHeaders()` sends `x-eb-traffic: internal` on first-party fetches. Each GA4 property keeps an "Internal Traffic" data filter (Active) and the developer-traffic filter (section 8). | GA4's internal-traffic filter matches the `traffic_type` value, which a site may set itself; a config parameter applies to every event [GA4 internal traffic, GA4 event params]. A per-browser flag works on any network (Plausible `plausible_ignore`, Matomo `matomo_ignore`) [Plausible opt-out, Matomo exclude own visits]. The flag is set only by a deliberate staff action, so it needs no banner. |
+| T3 First party | Workers call `requestTraffic(request.headers)` and record `client_kind` = `test` / `internal` (else `human` / `agent` as today), with any `x-eb-ua-class` override as the UA class. Rows are never dropped. Warehouses exclude test and internal from people metrics by default, as flags (`is_test`, `is_internal`), not deletes. | PostHog and Amplitude filter internal users in analysis and keep the data [PostHog internal users, Amplitude internal users]. GA4 is the exception: an Active filter drops rows for good, which is why GA4 filters go through Testing first [GA4 data filters]. |
+| T4 No IP identity | No stored IP-based identification. An operator may add a household-IP condition to the GA4 internal-traffic rule as a backstop only. | IP rules miss mobile, VPN and dynamic addresses, and the IP never reaches our stores [Matomo exclude own visits, Amplitude internal users]. |
+| T5 Fixtures | Prefer reserved data: `example.com` / `.test` / `.invalid` domains and emails, one documented fixture-address list per repo. | RFC 2606 [RFC 2606 reserved names]. A marked harness is the control; the fixture list is only a hint. |
+
+Where to test: unit tests and local dev never reach a production sink (the host gate already disables GA4 off the plan
+`hosts`). Staging and previews stay off the production GA4 property, because GA4 hostname filters only include plan
+hosts. Vendors recommend one project per environment [PostHog envs, Amplitude internal users]. We send production smoke traffic
+anyway, so T1 marks it.
+
+Known bots: GA4 drops IAB-listed bots itself [GA4 bots]. Our harness browsers disable GA4 (`ga-disable-<id>`
+[gtag privacy (ga-disable)]) and still fill `dataLayer`, so e2e asserts keep working.
+
+Header names: `x-eb-*` follows the fleet's existing `x-visit-id` style. RFC 6648 discourages new `X-` names [RFC 6648 X- prefix],
+but these headers are private and never standardized. `Sec-*` names cannot be set from `fetch()` [MDN forbidden request header], and
+`Sec-Purpose` means prefetch/prerender, not test [MDN Sec-Purpose].
+
+Trust: anyone can send `x-eb-traffic`. The worst a stranger can do is mark their own rows test/internal and drop out of
+people metrics, the same as an analytics opt-out, and the override only changes the UA class on rows already marked
+test. Lint A9-A11 (WARN) check the code side: no real-bot UA in harnesses, the marker on Playwright configs and smoke
+scripts, `trafficHeaders()` next to `visitId()`, and `traffic_type` on a raw `gtag('config')`.
 
 ## Sources
 
@@ -151,3 +197,22 @@ describe a property, not a commit.
 - Amplitude taxonomy https://amplitude.com/docs/data/data-planning-playbook
 - Consent Mode https://developers.google.com/tag-platform/security/guides/consent
 - OTel events https://opentelemetry.io/docs/specs/semconv/general/events/
+- GA4 internal traffic https://support.google.com/analytics/answer/10104470
+- GA4 developer traffic https://support.google.com/analytics/answer/13296662
+- GA4 bots https://support.google.com/analytics/answer/9888366
+- GA4 event params https://developers.google.com/analytics/devguides/collection/ga4/event-parameters
+- gtag privacy (ga-disable) https://developers.google.com/tag-platform/security/guides/privacy
+- PostHog internal users https://posthog.com/tutorials/filter-internal-users
+- PostHog envs https://posthog.com/tutorials/multiple-environments
+- Amplitude internal users https://amplitude.com/docs/data/troubleshooting/instrumentation-issues
+- Datadog synthetic bots https://docs.datadoghq.com/synthetics/guide/identify_synthetics_bots/
+- Checkly allowlisting https://www.checklyhq.com/docs/platform/allowlisting-traffic/
+- Plausible opt-out https://plausible.io/docs/excluding-localstorage
+- Matomo exclude own visits https://matomo.org/faq/how-to/faq_126/
+- RFC 9110 User-Agent https://www.rfc-editor.org/rfc/rfc9110.html#name-user-agent
+- RFC 6648 X- prefix https://www.rfc-editor.org/rfc/rfc6648
+- RFC 2606 reserved names https://www.rfc-editor.org/rfc/rfc2606
+- MDN forbidden request header https://developer.mozilla.org/en-US/docs/Glossary/Forbidden_request_header
+- MDN Sec-Purpose https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Purpose
+- OpenAI bots https://developers.openai.com/api/docs/bots
+- Google verify crawlers https://developers.google.com/search/docs/crawling-indexing/verifying-googlebot

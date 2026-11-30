@@ -1,6 +1,6 @@
 // analytics-web fixture: a clean tier-1 static-site follower that passes lint.mjs, plus injected defects. A1 (missing plan)
-// fails check.mjs naming the file; A2-A8 are WARN in 1.0.0, so each defect is proved by the finding naming its file with the
-// gate still exiting 0 (they flip to FAIL in 1.1.0). lint.mjs is offline and zero-dep, so no downloads.
+// fails check.mjs naming the file; A2-A11 are WARN in 1.x, so each defect is proved by the finding naming its file with the
+// gate still exiting 0 (they flip to FAIL in 2.0.0). lint.mjs is offline and zero-dep, so no downloads.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -33,7 +33,7 @@ track("lookup_completed");
 
 export const fixture = {
   id: 'analytics-web',
-  profiles: ['base@1.0.0', 'analytics-web@1.0.1'],
+  profiles: ['base@1.0.0', 'analytics-web@1.1.0'],
   files: {
     'analytics.plan.json': PLAN,
     'index.html': PAGE,
@@ -68,6 +68,8 @@ export const fixture = {
     }
     bites('analytics-web: a second gtag config warns A2', /WARN \[analytics-web\/A2\] index\.html:\d+: second gtag\('config'\)/, 'index.html', PAGE.replace('</head>', "<script>gtag('config','G-ABC123XYZ')</script>\n<script>gtag('config','G-ABC123XYZ')</script>\n</head>"));
     bites('analytics-web: a raw config without a host gate warns A5', /WARN \[analytics-web\/A5\] index\.html:\d+: no host gate before gtag\('config'\)/, 'index.html', PAGE.replace(/<script type="module">[\s\S]*?<\/script>/, "<script>gtag('config','G-ABC123XYZ')</script>"));
+    bites('analytics-web: a smoke script sending ChatGPT-User warns A9 (and A10)', /WARN \[analytics-web\/A9\] scripts\/smoke\.mjs:1: a test harness sends a real bot User-Agent/, 'scripts/smoke.mjs', "await fetch('https://example.com/', { headers: { 'User-Agent': 'ChatGPT-User/1.0' } });\n");
+    bites('analytics-web: a Playwright config without the test marker warns A10', /WARN \[analytics-web\/A10\] playwright\.config\.ts:1: Playwright config does not mark its traffic as test/, 'playwright.config.ts', 'export default { use: { baseURL: process.env.BASE } };\n');
     bites('analytics-web: utm_medium=Social warns A8', /WARN \[analytics-web\/A8\] index\.html:\d+: a link's utm_medium has uppercase/, 'index.html', PAGE.replace('<body>', '<body><a href="https://example.com/?utm_source=x&utm_medium=Social">x</a>'));
   },
 };
