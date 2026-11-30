@@ -5,7 +5,7 @@ The org UI standard: one token contract and naming scheme shared by every proper
 profile writes only `.standards/ui-kit/`; the follower owns `design/`. Starting point for a new pack:
 `.standards/ui-kit/templates/pack/` (copy it to `design/`). Review rubric: the kit's `docs/ui-kit.md`.
 
-| Rule | 1.2.0 | Fails when | Source |
+| Rule | 1.3.0 | Fails when | Source |
 |---|---|---|---|
 | UK1 | FAIL | `design/pack.json` is missing or malformed; a file it names is missing; an optional `"storybook"` is not an https URL; a vendored pack's files differ from its `SHA256SUMS`, or its `pack.json` name/version differs from the pin | spec N, D |
 | UK2 | FAIL | a required role is missing in a declared theme (dark themes assign every colour again), or a colour has alpha or cannot be read; `--ui-space-*` is not a 4px multiple; `--ui-size-touch-min` < 44px; `--ui-size-focus-ring` < 2px | WCAG 2.5.5, 2.4.13; spec B |
@@ -19,10 +19,56 @@ profile writes only `.standards/ui-kit/`; the follower owns `design/`. Starting 
 | UK10 | FAIL | an SVG master is not well-formed XML, has no root `<svg viewBox>`, or has `<script>`, `on*=`, `<foreignObject>`, `<image>`, `<text>` or an external `href`/`url(http`; a `fill`/`stroke`/`stop-color` in `mark.svg`/`logo.svg` is not `none`, `currentColor` or a hex equal to a `brand.colors` token (light theme); a `-mono` file uses anything but `currentColor`/`none` | brand spec R3, R6 |
 | UK11 | FAIL | from the PNG/ICO headers: `apple-touch-icon.png` is not 180x180, `icon-192.png` not 192x192, `icon-512.png` not 512x512, `og.png` not 1200x630, `favicon.ico` has no 32x32 entry, or a file is not the format its extension says | brand spec R10 |
 | UK12 | FAIL | a `brand.served` path is missing or not byte-equal (sha256) to its `design/brand/` master | brand spec R12 |
+| UK13 | WARN | a `data-ui-role` value in `sources` (attribute, `[data-ui-role=...]` selector, `setAttribute`, `dataset.uiRole`) is not one of the funnel roles below, or holds more or fewer than one name; bound expressions are skipped | funnel audit spec D9 |
+| UK14 | WARN | a `@media`/`@container` width or inline-size condition in `sources` has a length that is not in `pack.json` `breakpoints` (px, rem or em at 16px; within 1px, so `max-width: 639px`, `639.98px` and `39.98rem` count as 640px), reads `var()`, or uses another unit; no `ui-kit: breakpoint -- <reason>` on its line or the line above. Also: a `--ui-breakpoint-<key>` token that differs from `breakpoints.<key>`; a malformed block. With no `breakpoints` block: one WARN, widths not checked | funnel audit spec AC7 |
+| UK15 | WARN | a rule inside a narrow `@media` (upper width bound <= 640px: `max-width: 639px`, `width < 40rem`) sets `position: fixed` or `sticky` and no `max-height`, `height`, `max-block-size` or `block-size` in the same rule; no `ui-kit: sticky-height -- <reason>` on the rule's or the declaration's line or the line above | funnel audit spec D6 (320x568) |
 
 UK4 and UK5 are WARN in 1.0.0 and flip to FAIL in 2.0.0 once the first wave of followers is clean. Only names declared in
 the repo are checked, so third-party reads (`--tw-*`, Radix, Storybook) pass. A missing `brand` block (UK9) is WARN until
-2.0.0 too, so a follower does not go red on a minor bump.
+2.0.0 too, so a follower does not go red on a minor bump. UK13-UK15 (1.3.0) are WARN for the same reason and flip to
+FAIL in 2.0.0 (UK14's "no breakpoints block" WARN becomes a FAIL then).
+
+## Funnel roles (UK13)
+
+Each funnel part a site shows is marked with one `data-ui-role` name from this closed list (`contract.json` `roles`). The
+`ui-audit` profile finds parts by these names, so one runner fits every site; a role it needs and cannot find is reported,
+never guessed. Use one name per element, the exact string, on the element the description names.
+
+| Role | Marks |
+|---|---|
+| `result` | the answer block the visitor came for (lookup result, report summary): the first thing the funnel shows after input |
+| `offer` | the block that offers the paid product (card or section, including its copy) |
+| `offer-cta` | the control inside an offer that starts checkout (button or link) |
+| `price` | the element that shows the amount the buyer pays, next to the offer or in the panel |
+| `sticky-offer` | the fixed or sticky offer bar shown at narrow widths (keep its height capped, UK15) |
+| `checkout-panel` | the container that holds checkout (modal, sheet, drawer or page section) |
+| `checkout-heading` | the heading of the checkout panel (its accessible name) |
+| `checkout-total` | the total shown inside the checkout panel before payment |
+| `payment-frame` | the payment provider's iframe or its host element (Stripe Elements / Checkout); audits mask it |
+| `delivery-list` | the list of what the buyer gets (deliverables, files, emails) on the offer or thanks step |
+
+Adding a role is a minor release of the kit; renaming one is major.
+
+## Breakpoints (UK14, UK15)
+
+```json
+"breakpoints": { "sm": "40rem", "md": "48rem", "lg": "64rem", "xl": "80rem" }
+```
+
+- Optional `breakpoints` block in `design/pack.json` (a converging pack inherits the vendored pack's block unless it sets
+  its own): names (lowercase kebab) to px or rem lengths. The default above is 640/768/1024/1280px; a pack may set its
+  own names and values. Below `sm` is "narrow": one column, sticky offer bar allowed.
+- `var()` does not work inside `@media` or `@container` conditions (and `@custom-media` is not supported), so queries
+  write the length and the lint reads this list. Prefer range syntax (`width < 40rem`, `width >= 40rem`) over
+  `max-width: 639px` pairs; both pass.
+- Optional tokens `--ui-breakpoint-sm|md|lg|xl` (and `--ui-breakpoint-<key>` for the pack's own keys) carry the same
+  values for JS (`matchMedia`) and documentation. UK14 warns when a token and its pack.json entry differ.
+- Layout size roles (optional): `--ui-size-page-max` (page shell max width), `--ui-size-measure` (text line length, e.g.
+  `70ch`), `--ui-size-viewport-floor` (`20rem`, the 320px WCAG 1.4.10 reflow width).
+- A width that must stay off the list (a third-party widget) carries `/* ui-kit: breakpoint -- <reason> */` on its line
+  or the line above. A deliberate full-height fixed layer at narrow widths carries `ui-kit: sticky-height -- <reason>`.
+- Read for UK15: stylesheets in `sources` and `<style>` blocks of markup/component files (html, astro, vue, svelte, njk);
+  CSS-in-JS strings are read by UK14 only. A fixed/sticky rule outside any narrow `@media` is not checked.
 
 ## Brand (UK9-UK12)
 
@@ -68,7 +114,8 @@ private:  --<prefix>-<name>                                read only by the pack
 local:    --_<name>                                        component scratch, never in a token file
 ```
 
-- Categories (closed list): `color font font-size space size radius shadow`. Adding one is a minor release.
+- Categories (closed list): `color font font-size space size radius shadow breakpoint`. Adding one is a minor release
+  (`breakpoint`: 1.3.0; roles `sm md lg xl` plus the keys of the pack's `breakpoints` block).
 - Order is role, variant, state. Variants: `muted subtle strong` or a step number. States, always last: `hover active
   selected disabled`. `on-<role>` is the text colour on a `<role>` fill.
 - Lowercase kebab, segments `[a-z0-9]+`. The prefix is 2-5 letters, set in `pack.json`; `ui` is reserved.
@@ -79,6 +126,7 @@ local:    --_<name>                                        component scratch, ne
 
 `--ui-color-` `background panel text text-muted line border primary on-primary alert on-alert spot focus`;
 `--ui-font-sans` (`serif`, `mono` optional); `--ui-space-1` .. `--ui-space-6`; `--ui-size-touch-min`, `--ui-size-focus-ring`.
+Optional (1.3.0): `--ui-size-page-max`, `--ui-size-measure`, `--ui-size-viewport-floor`, `--ui-breakpoint-sm|md|lg|xl`.
 
 ## pack.json
 
@@ -91,7 +139,8 @@ The vendored folder carries `SHA256SUMS` over every file but itself.
 Optional keys (1.1.2): `exclude: [globs]` removes files from `sources` before UK5/UK8 read them (default `**/*.test.*`,
 `**/*.spec.*`, `**/__fixtures__/**`; setting it replaces the default). `hostSet: [role, ...]` lists kebab role names
 (`"size-range-steps"` = `--ui-size-range-steps`) that the pack documents as set by the host in source files; UK8 lets
-`sources` declare or `setProperty()` only those `--ui-*` names, still never any other public name.
+`sources` declare or `setProperty()` only those `--ui-*` names, still never any other public name. `breakpoints: {name:
+length}` (1.3.0) is the width list UK14 reads (section "Breakpoints").
 
 A theme entry is a selector (`:root`, `:root[data-theme="dark"]`) or an at-rule prelude plus selector
 (`@media (prefers-color-scheme: dark) :root:not([data-theme="light"])`). `tokens` files are read in order, later wins.

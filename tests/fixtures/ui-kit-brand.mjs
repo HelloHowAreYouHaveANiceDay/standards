@@ -15,6 +15,7 @@ const PACK = {
   budgets: { inks: 20, sizes: 8 },
   tokens: ['design/tokens.css'],
   base: ['design/base.css'],
+  breakpoints: { sm: '40rem', md: '48rem', lg: '64rem', xl: '80rem' },
   sources: ['src/**/*.{css,html,vue}'],
   brand: {
     name: 'checkmyfloodzone',
@@ -81,7 +82,7 @@ const OG = png(1200, 630, NAVY);
 
 export const fixture = {
   id: 'ui-kit-brand',
-  profiles: ['base@1.0.0', 'ui-kit@1.2.1'],
+  profiles: ['base@1.0.0', 'ui-kit@1.3.0'],
   files: {
     'design/pack.json': packJson(PACK.brand),
     'design/tokens.css': TOKENS,

@@ -38,4 +38,14 @@
 
   --ui-size-touch-min: 44px;
   --ui-size-focus-ring: 2px;
+
+  /* layout (1.3.0, optional). Breakpoints equal design/pack.json "breakpoints": var() does not work inside @media or
+     @container, so media queries write the length and the lint reads pack.json; these are for JS (matchMedia) and docs. */
+  --ui-size-page-max: 64rem; /* 1024px */
+  --ui-size-measure: 70ch;
+  --ui-size-viewport-floor: 20rem; /* 320px, WCAG 1.4.10 reflow */
+  --ui-breakpoint-sm: 40rem; /* 640px: below is narrow (one column, sticky offer bar allowed) */
+  --ui-breakpoint-md: 48rem; /* 768px */
+  --ui-breakpoint-lg: 64rem; /* 1024px */
+  --ui-breakpoint-xl: 80rem; /* 1280px */
 }

@@ -106,9 +106,10 @@ function tokenSection(m) {
   const radius = tokenRows(m, 'radius').map((r) => `<li><code>${esc(r.name)}</code> <span class="muted">${esc(r.value)}</span><span class="box" aria-hidden="true" style="border-radius:var(${r.name})"></span></li>`).join('');
   const sizes = tokenRows(m, 'size').map((r) => `<li><code>${esc(r.name)}</code> <span class="muted">${esc(r.value)}</span></li>`).join('');
   const shadow = tokenRows(m, 'shadow').map((r) => `<li><code>${esc(r.name)}</code> <span class="box" aria-hidden="true" style="box-shadow:var(${r.name})"></span></li>`).join('');
+  const bps = tokenRows(m, 'breakpoint').map((r) => `<li><code>${esc(r.name)}</code> <span class="muted">${esc(r.value)}</span></li>`).join('');
   const none = '<p class="muted">None declared.</p>';
   const group = (title, items) => `<section class="group" aria-labelledby="g-${slug(title)}"><h3 id="g-${slug(title)}">${title}</h3>${items ? `<ul class="tokens">${items}</ul>` : none}</section>`;
-  return [group('Font families', font), group('Type scale', size), group('Space scale', space), group('Radius', radius), group('Size', sizes), group('Shadow', shadow)].join('\n');
+  return [group('Font families', font), group('Type scale', size), group('Space scale', space), group('Radius', radius), group('Size', sizes), group('Shadow', shadow), ...(bps ? [group('Breakpoints', bps)] : [])].join('\n');
 }
 
 function elements() {

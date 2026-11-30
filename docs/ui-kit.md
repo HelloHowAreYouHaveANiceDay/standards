@@ -2,14 +2,14 @@
 
 Applies to every STG property with a UI. One shared contract and naming scheme; each property keeps its own look
 (its **pack**) unless it is listed as converging on the Broadsheet pack. Enforced offline by the `ui-kit` profile
-(`.standards/ui-kit/lint.mjs`, rules UK1-UK8, see its RULES.md). Spec: wiki `projects/spec--ui-design-standard.md`.
+(`.standards/ui-kit/lint.mjs`, rules UK1-UK15, see its RULES.md). Spec: wiki `projects/spec--ui-design-standard.md`.
 This page is the review rubric for what the lint cannot check.
 
 ## 1. What a property has
 
 ```
 design/
-  pack.json        manifest: pack, prefix, version, themes, extensions, budgets, sources   (lint input)
+  pack.json        manifest: pack, prefix, version, themes, extensions, budgets, breakpoints, sources   (lint input)
   DESIGN.md        the pack's look, voice, budgets (own pack); absent for a converging repo
   tokens.css       own pack: public --ui-* assigned from private --<prefix>-*
                    converging repo: ONLY --ui-color-spot and declared extensions
@@ -44,6 +44,9 @@ major version of the pack. Full grammar: RULES.md.
 | P10 | **One icon family per pack**; icon-only controls have an accessible name. | review |
 | P11 | **Every mark earns its place.** | review |
 | P12 | **Dark is a second assignment of the same names**, never component branches; it passes P4 again. Dark is optional per pack. | UK2, UK3 |
+| P13 | **One breakpoint list per pack.** Media and container queries use the widths in `pack.json` `breakpoints` (default 640/768/1024/1280px), range syntax preferred; anything else is waived with a reason. | UK14 |
+| P14 | **Fixed and sticky layers stay small on phones.** At narrow widths a sticky offer bar caps its height and never hides the first-viewport answer or CTA (320x568). | UK15, review |
+| P15 | **Funnel parts are named.** Result, offer, CTA, price, sticky bar, checkout panel, heading, total, payment frame and delivery list carry their `data-ui-role` so the audit can find them. | UK13, ui-audit |
 
 A pack may vary values, faces, radius, density, elevation, voice and declared extension roles. It may not vary the public
 names and their meanings, the floors in P4-P6 and P9, or the 4px unit.
@@ -59,6 +62,9 @@ names and their meanings, the floors in P4-P6 and P9, or the 4px unit.
 7. Does a dark theme exist? Then every colour role is assigned again and the lint passes there. (P12)
 8. A converging repo changed only its spot and extensions, and did not edit `design/vendor/`.
 9. Rename PRs: the codemod ran in its own commit, and smoke scripts and tests that match the old literals were updated.
+10. New or changed `@media`/`@container`: width from `pack.json` `breakpoints`, range syntax, no `var()`; any waiver has a real reason. (UK14, P13)
+11. Fixed or sticky UI at narrow widths: height capped in the same rule; on a 320x568 screen the answer and the CTA stay visible with the bar open. (UK15, P14)
+12. Funnel markup: every funnel part the site shows carries its contract `data-ui-role` (one name per element); a new part needs a kit role first, not a local name. (UK13, P15)
 
 ## 5. Which properties converge
 
@@ -144,6 +150,23 @@ needs no review; its PR carries before/after screenshots of the header and favic
 screenshots, data and diagrams, never a third party's mark; the og image is 1200x630 with the mark or lockup and the page
 title in pack colours. Each property names 1-3 distinctive assets in `brand.assets` and keeps them; changing one needs an
 evidence-based reason and an owner decision.
+
+## 6c. Funnel roles and breakpoints (ui-kit 1.3.0, UK13-UK15)
+
+The visual audit (`ui-audit` profile; wiki `projects/spec--funnel-visual-audit.md` D8, D9, AC7) reads two things the
+ui-kit defines: the `data-ui-role` names on funnel parts and the pack's breakpoint list. Role list and meanings: RULES.md
+"Funnel roles". Breakpoint block, tokens and waivers: RULES.md "Breakpoints". Default list 40/48/64/80rem
+(640/768/1024/1280px); the audit adds a screen 1px either side of each breakpoint a site uses.
+
+Review rubric (not lintable):
+
+- The role sits on the element the audit should measure (the CTA role on the button, not on its wrapper); hidden
+  duplicates (desktop and mobile copies of an offer) both carry the role and only one is visible at a time.
+- The sticky offer bar shows the price and one CTA, nothing else; it does not cover the result's first line at 320x568
+  or at 844x390 landscape.
+- A pack's own breakpoint values are justified in `DESIGN.md` (`## Look`); a waived width names the third-party
+  component that forces it.
+- UK13-UK15 are WARN in 1.3.0 and FAIL in 2.0.0: clear the warnings when the property is next worked on.
 
 ## 7. Sources
 

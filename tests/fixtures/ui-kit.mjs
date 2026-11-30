@@ -13,6 +13,7 @@ const PACK = {
   budgets: { inks: 20, sizes: 8 },
   tokens: ['design/tokens.css'],
   base: ['design/base.css'],
+  breakpoints: { sm: '40rem', md: '48rem', lg: '64rem', xl: '80rem' },
   sources: ['src/**/*.{css,html,vue}'],
 };
 const packJson = (over = {}) => `${JSON.stringify({ ...PACK, ...over }, null, 2)}\n`;
@@ -86,7 +87,7 @@ const PAGE = `<!doctype html>
 
 export const fixture = {
   id: 'ui-kit',
-  profiles: ['base@1.0.0', 'ui-kit@1.2.1'],
+  profiles: ['base@1.0.0', 'ui-kit@1.3.0'],
   files: {
     'design/pack.json': packJson(),
     'design/tokens.css': TOKENS,
@@ -151,6 +152,12 @@ export const fixture = {
     bites('ui-kit: a custom exclude replaces the default, so *.test.css is linted again (UK8)', /FAIL \[ui-kit\/UK8\] src\/Card\.test\.css:\d+: declares --ui-color-text/, { 'design/pack.json': packJson({ exclude: ['src/legacy/**'] }), 'src/Card.test.css': '.x { --ui-color-text: red; }\n' });
     bites('ui-kit: a custom exclude skips its glob (OK, exit 0)', /ui-kit\/lint\] OK/, { 'design/pack.json': packJson({ exclude: ['src/legacy/**'] }), 'src/legacy/old.css': '.x { --ui-color-text: red; }\n' }, false);
     bites('ui-kit: --ui-color-risk-1 without a declared extension fails UK8', /FAIL \[ui-kit\/UK8\] design\/tokens\.css:\d+: --ui-color-risk-1: .*no entry of "extensions"/, { 'design/pack.json': packJson({ extensions: [] }) });
+    // 1.3.0 (WARN, exit 0): data-ui-role names, breakpoint widths, narrow sticky height
+    bites('ui-kit: a contract data-ui-role and on-list breakpoints pass (OK, no UK13-UK15 warning)', /ui-kit\/lint\] OK with 1 warning\(s\)/, { 'src/Offer.vue': '<template><div data-ui-role="sticky-offer">Buy</div></template>\n<style>\n@media (width < 40rem) {\n  .bar { position: sticky; bottom: 0; max-height: 25vh; }\n}\n@media (min-width: 768px) and (max-width: 1023px) { .bar { display: none; } }\n</style>\n' }, false, /UK1[345]/);
+    bites('ui-kit: an unknown data-ui-role warns UK13 naming the file (exit 0)', /WARN \[ui-kit\/UK13\] src\/index\.html:4: data-ui-role="buy-box" is not a contract role/, { 'src/index.html': PAGE.replace('<button class="btn">', '<button class="btn" data-ui-role="buy-box">') }, false);
+    bites('ui-kit: an off-list media width warns UK14 naming the file (exit 0)', /WARN \[ui-kit\/UK14\] src\/app\.css:\d+: @media \(max-width: 600px\): 600px is not a pack breakpoint/, { 'src/app.css': `${APP}@media (max-width: 600px) {\n  .btn { padding: 0; }\n}\n` }, false);
+    bites('ui-kit: a waived off-list media width passes', /ui-kit\/lint\] OK with 1 warning\(s\)/, { 'src/app.css': `${APP}/* ui-kit: breakpoint -- map widget, fixture reason */\n@media (max-width: 600px) {\n  .btn { padding: 0; }\n}\n` }, false, /UK1[345]/);
+    bites('ui-kit: an uncapped sticky bar inside a narrow media block warns UK15 (exit 0)', /WARN \[ui-kit\/UK15\] src\/app\.css:\d+: position: sticky/, { 'src/app.css': `${APP}@media (max-width: 639px) {\n  .offer { position: sticky; bottom: 0; }\n}\n` }, false);
     bites('ui-kit: --ui-colour-text fails UK8 naming design/tokens.css', /FAIL \[ui-kit\/UK8\] design\/tokens\.css:\d+: --ui-colour-text: "colour" is not a category/, { 'design/tokens.css': TOKENS.replace('--ui-font-sans', '--ui-colour-text: #000000;\n  --ui-font-sans') });
   },
 };
