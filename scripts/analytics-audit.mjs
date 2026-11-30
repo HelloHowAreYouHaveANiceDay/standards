@@ -249,6 +249,7 @@ export const TODO = [
   'Retention 14 months on every property still at 2 months (G7): analytics ga retention <site>.',
   `Data redaction on every web stream, query keys ${REDACTION_KEYS.join(', ')} (G8); GA4 admin, 30 keys max.`,
   'Data filters: developer traffic (Exclude) and web hostname (Include only the plan hosts), created in Testing, Active after 48 h of only dev rows; Active filters are permanent (G5).',
+  'Internal traffic (T2): keep the default "internal" traffic_type rule (an optional household-IP condition is a backstop only, T4) and an Internal Traffic data filter (Exclude, traffic_type internal); Testing first, Active once Explore > Test data filter name shows only staff rows (open any page with ?eb_internal=1 to produce some).',
   'Unwanted referrals: checkout.stripe.com on every property with a checkout.',
   'From each merged plan: register key events and custom dims (G1, G2); archive default purchase where no pay event exists.',
   'Verify the bimcli.com web stream; verify smalltigergroup.com home page carries gtag.',

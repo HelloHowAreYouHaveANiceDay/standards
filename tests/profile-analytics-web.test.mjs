@@ -1,5 +1,6 @@
-// analytics-web 1.0.1: lint.mjs passing and failing cases per rule A1-A8, and track.mjs unit tests
-// (redactUrl, consent default per time zone, in-memory visit id, never throws, no double config, no PostHog at tier 1).
+// analytics-web 1.1.0: lint.mjs passing and failing cases per rule A1-A8, A10-A12, and track.mjs unit tests
+// (redactUrl, consent default per time zone, in-memory visit id, never throws, no double config, no PostHog at tier 1,
+// test/internal traffic marking: trafficType, trafficHeaders, requestTraffic, GA4 traffic_type / ga-disable).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
 import { KIT_ROOT, tmpdir, node, git } from './helpers.mjs';
 
-const DIR = process.env.ANALYTICS_WEB_SRC ? path.join(KIT_ROOT, 'src/profiles/analytics-web') : path.join(KIT_ROOT, 'profiles/analytics-web/1.0.1');
+const DIR = process.env.ANALYTICS_WEB_SRC ? path.join(KIT_ROOT, 'src/profiles/analytics-web') : path.join(KIT_ROOT, 'profiles/analytics-web/1.1.0');
 const SA = path.join(DIR, '.standards/analytics-web');
 const LINT = path.join(SA, 'lint.mjs');
 const l = await import(pathToFileURL(LINT).href);
@@ -124,7 +125,7 @@ test('A5/A6: raw gtag config needs a host gate, consent default and redactUrl; i
   assert.ok(has(w, /A5\] src\/index\.html:1: no host gate/));
   assert.ok(has(w, /A6\] src\/index\.html:1: no gtag\('consent','default'\)/));
   assert.ok(has(w, /A6\] src\/index\.html:1: gtag\('config'\) page_location does not go through redactUrl/));
-  const good = "<script>if (location.hostname !== 'example.com') window['ga-disable-G-ABC123XYZ'] = true;\ngtag('consent','default',{ad_storage:'denied'});\ngtag('config','G-ABC123XYZ',{page_location: redactUrl(location.href)});</script>\n";
+  const good = "<script>if (location.hostname !== 'example.com') window['ga-disable-G-ABC123XYZ'] = true;\ngtag('consent','default',{ad_storage:'denied'});\ngtag('config','G-ABC123XYZ',{page_location: redactUrl(location.href), ...(staff ? { traffic_type: 'internal' } : {})});</script>\n";
   assert.deepEqual(run({ 'src/index.html': good }).warns, []);
   const leak = good.replace('redactUrl(location.href)', 'location.href');
   assert.ok(has(run({ 'src/index.html': leak }).warns, /A6\] src\/index\.html:3|A6\] src\/index\.html:\d+: gtag\('config'\) page_location/));
@@ -146,20 +147,58 @@ test('A8: uppercase utm values and off-list mediums warn (code and markdown); va
   assert.deepEqual(run({ 'posts/a.md': '[go](https://x.test/?utm_source=x&utm_medium=social&utm_campaign=launch-2026-11)\n' }).warns, []);
 });
 
+test('A10 (1.1.0): a harness sending a real bot UA warns; unit tests, classifier tables and x-eb-ua-class do not', () => {
+  const smoke = "const r = await fetch(base + '/?address=x', {\n  headers: { 'User-Agent': 'ChatGPT-User/1.0' },\n});\n";
+  assert.ok(has(run({ 'scripts/smoke.mjs': smoke }).warns, /A10\] scripts\/smoke\.mjs:2: a test harness sends a real bot User-Agent/));
+  assert.ok(has(run({ 'scripts/check.mjs': "await get(path, { ua: 'ChatGPT-User/1.0' });\n" }).warns, /A10\] scripts\/check\.mjs:1:/));
+  assert.ok(has(run({ 'tests/browser/agent.spec.ts': "test.use({ userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1)' });\n" }).warns, /A10\] tests\/browser\/agent\.spec\.ts:1:/));
+  assert.ok(has(run({ 'scripts/probe.sh': "curl -A 'GPTBot/1.1' https://example.com/\n" }).warns, /A10\] scripts\/probe\.sh:1:/));
+  const quiet = (files) => assert.ok(!has(run(files).warns, /A10\]/), JSON.stringify(Object.keys(files)));
+  quiet({ 'src/lib/ua.test.ts': "classify({ 'user-agent': 'ChatGPT-User/1.0' });\n" });
+  quiet({ 'src/lib/ua.ts': "const AI = /ChatGPT-User|GPTBot/; // user-agent table\n" });
+  quiet({ 'scripts/smoke.mjs': "// everbeach-test/1 x-eb-traffic\nconst h = { 'user-agent': 'smoke everbeach-test/1.0', 'x-eb-traffic': 'test', 'x-eb-ua-class': 'ai-user-fetch' }; // ChatGPT-User path\n" });
+  quiet({ 'scripts/probe.mjs': "// standards: analytics-ok -- pre-launch bot-access audit against our own staging only\nfetch(u, { headers: { 'user-agent': 'GPTBot/1.1' } });\n" });
+});
+
+test('A11 (1.1.0): Playwright config and smoke scripts must carry the test UA token and x-eb-traffic', () => {
+  const pw = "export default defineConfig({ use: { baseURL: process.env.BASE } });\n";
+  assert.ok(has(run({ 'playwright.config.ts': pw }).warns, /A11\] playwright\.config\.ts:1: Playwright config does not mark its traffic as test/));
+  const pwOk = "export default defineConfig({ use: { userAgent: `${devices['Desktop Chrome'].userAgent} everbeach-test/1.0`, extraHTTPHeaders: { 'x-eb-traffic': 'test' } } });\n";
+  assert.ok(!has(run({ 'playwright.config.ts': pwOk }).warns, /A11\]/));
+  assert.ok(has(run({ 'scripts/smoke.mjs': "await fetch(base, { headers: { 'user-agent': 'smoke-check/1.0' } });\n" }).warns, /A11\] scripts\/smoke\.mjs:1: smoke\/uptime script does not mark/));
+  assert.ok(!has(run({ 'scripts/build-sitemap.mjs': "await fetch(base);\n" }).warns, /A11\]/), 'only smoke/uptime/synthetic/canary scripts');
+});
+
+test('A12 (1.1.0): visitId() without trafficHeaders() warns; raw gtag config without traffic_type warns', () => {
+  const bad = "import { visitId } from './.standards/analytics-web/track.mjs';\nfetch('/api/lookup', { headers: { 'x-visit-id': visitId() } });\n";
+  assert.ok(has(run({ 'src/lookup.ts': bad }).warns, /A12\] src\/lookup\.ts:2: sends visitId\(\) to first-party telemetry without trafficHeaders\(\)/));
+  const ok = "import { visitId, trafficHeaders } from './.standards/analytics-web/track.mjs';\nfetch('/api/lookup', { headers: { 'x-visit-id': visitId(), ...trafficHeaders() } });\n";
+  assert.deepEqual(run({ 'src/lookup.ts': ok }).warns, []);
+  const raw = "<script>if (location.hostname !== 'example.com') window['ga-disable-G-ABC123XYZ'] = true;\ngtag('consent','default',{ad_storage:'denied'});\ngtag('config','G-ABC123XYZ',{page_location: redactUrl(location.href)});</script>\n";
+  assert.ok(has(run({ 'src/index.html': raw }).warns, /A12\] src\/index\.html:3: raw gtag\('config'\) never sets traffic_type/));
+  assert.deepEqual(run({}).warns, [], 'initAnalytics pages are clean');
+});
+
 test('vendored and build dirs are skipped', () => {
   assert.deepEqual(run({ 'dist/a.js': "track('mystery_event');\n", 'node_modules/p/a.js': "track('mystery_event');\n" }).warns, []);
 });
 
 // ---- track.mjs ----
-function env({ host = 'example.com', href = 'https://example.com/a?address=1&utm_source=x&gclid=g#frag', tz = 'America/New_York', storage = null } = {}) {
+function memStore(init = {}) {
+  const m = new Map(Object.entries(init));
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, m };
+}
+function env({ host = 'example.com', href = 'https://example.com/a?address=1&utm_source=x&gclid=g#frag', tz = 'America/New_York', storage = null, local = memStore(), ua = 'Mozilla/5.0 Chrome/131' } = {}) {
   const w = {};
   if (storage) w.sessionStorage = storage;
   globalThis.window = w;
   globalThis.location = { hostname: host, href };
   Object.defineProperty(globalThis, 'sessionStorage', { value: storage || undefined, configurable: true, writable: true });
+  Object.defineProperty(globalThis, 'localStorage', { value: local || undefined, configurable: true, writable: true });
+  Object.defineProperty(globalThis, 'navigator', { value: { userAgent: ua }, configurable: true, writable: true });
   const RealDTF = Intl.DateTimeFormat;
   Intl.DateTimeFormat = function () { return { resolvedOptions: () => ({ timeZone: tz }) }; };
-  return { w, done: () => { Intl.DateTimeFormat = RealDTF; delete globalThis.window; delete globalThis.location; delete globalThis.sessionStorage; } };
+  return { w, done: () => { Intl.DateTimeFormat = RealDTF; delete globalThis.window; delete globalThis.location; delete globalThis.sessionStorage; delete globalThis.localStorage; Object.defineProperty(globalThis, 'navigator', { value: undefined, configurable: true, writable: true }); } };
 }
 const calls = (w) => (w.dataLayer || []).map((a) => Array.from(a));
 
@@ -265,8 +304,68 @@ test('track: initSnippet is a self-contained classic script that does the same',
   } finally { e.done(); }
 });
 
-test('track.mjs stays under 80 lines and the plan schema parses', () => {
-  assert.ok(fs.readFileSync(path.join(SA, 'track.mjs'), 'utf8').split('\n').length <= 81);
+test('track: trafficType from the UA token, ?eb_internal=1/0 and the stored flag', () => {
+  const ls = memStore();
+  let e = env({ local: ls });
+  try { assert.equal(t.trafficType(), null); assert.deepEqual(t.trafficHeaders(), {}); } finally { e.done(); }
+  e = env({ local: ls, href: 'https://example.com/?eb_internal=1&utm_source=x' });
+  try { assert.equal(t.trafficType(), 'internal'); assert.equal(ls.getItem('eb_traffic'), 'internal'); } finally { e.done(); }
+  e = env({ local: ls, href: 'https://example.com/other' });
+  try { assert.equal(t.trafficType(), 'internal', 'the flag persists'); assert.deepEqual(t.trafficHeaders(), { 'x-eb-traffic': 'internal' }); } finally { e.done(); }
+  e = env({ local: ls, href: 'https://example.com/?eb_internal=0' });
+  try { assert.equal(t.trafficType(), null); assert.equal(ls.getItem('eb_traffic'), null); } finally { e.done(); }
+  e = env({ local: null, href: 'https://example.com/?eb_internal=1' });
+  try { assert.equal(t.trafficType(), 'internal', 'no storage: this page only'); } finally { e.done(); }
+  e = env({ ua: 'Mozilla/5.0 Chrome/131 everbeach-test/1.0', local: memStore({ eb_traffic: 'internal' }) });
+  try { assert.equal(t.trafficType(), 'test', 'harness UA wins'); assert.deepEqual(t.trafficHeaders(), { 'x-eb-traffic': 'test' }); } finally { e.done(); }
+  e = env({ local: { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } } });
+  try { assert.equal(t.trafficType(), null, 'never throws'); } finally { e.done(); }
+});
+
+test('track: staff browsers send traffic_type internal in the GA4 config; harness browsers disable GA4', () => {
+  let e = env({ local: memStore({ eb_traffic: 'internal' }) });
+  try {
+    assert.equal(t.initAnalytics({ ...PLAN, property: { ...PLAN.property, ga4: 'G-IN1' } }), true);
+    assert.deepEqual(calls(e.w)[2], ['config', 'G-IN1', { allow_google_signals: false, page_location: 'https://example.com/a?utm_source=x&gclid=g', traffic_type: 'internal' }]);
+    assert.equal(e.w['ga-disable-G-IN1'], undefined);
+  } finally { e.done(); }
+  e = env({ ua: 'Mozilla/5.0 everbeach-test/1.0' });
+  try {
+    assert.equal(t.initAnalytics({ ...PLAN, property: { ...PLAN.property, ga4: 'G-TS1' } }), true);
+    assert.equal(e.w['ga-disable-G-TS1'], true);
+    assert.equal(calls(e.w)[2][0], 'config', 'dataLayer still fills for e2e asserts');
+    assert.equal(calls(e.w)[2][2].traffic_type, undefined);
+  } finally { e.done(); }
+  e = env({ local: memStore({ eb_traffic: 'internal' }) });
+  try {
+    vm.runInThisContext(t.initSnippet({ ...PLAN, property: { ...PLAN.property, ga4: 'G-SN2' } }));
+    assert.equal(calls(e.w)[2][2].traffic_type, 'internal', 'initSnippet carries the same logic');
+  } finally { e.done(); }
+});
+
+test('track: tier 2 adds traffic_type to PostHog events for staff', () => {
+  const e = env({ local: memStore({ eb_traffic: 'internal' }) });
+  try {
+    const got = [];
+    e.w.gtag = () => {};
+    e.w.posthog = { capture: (n, p) => got.push(p) };
+    t.initAnalytics({ ...PLAN, tier: 2, property: { ...PLAN.property, ga4: 'G-PH2', posthog: { project: 1, decision: 'x' } } });
+    t.track('lookup_completed', { a: 1 });
+    assert.deepEqual(got[0], { a: 1, traffic_type: 'internal' });
+  } finally { e.done(); }
+});
+
+test('track: requestTraffic classifies a request server side; x-eb-ua-class only on test traffic', () => {
+  assert.deepEqual(t.requestTraffic(new Headers({ 'x-eb-traffic': 'test', 'x-eb-ua-class': 'ai-user-fetch' })), { traffic: 'test', ua_class: 'ai-user-fetch' });
+  assert.deepEqual(t.requestTraffic({ 'User-Agent': 'smoke everbeach-test/1.0' }), { traffic: 'test', ua_class: null });
+  assert.deepEqual(t.requestTraffic(new Headers({ 'x-eb-traffic': 'internal', 'x-eb-ua-class': 'ai-user-fetch' })), { traffic: 'internal', ua_class: null });
+  assert.deepEqual(t.requestTraffic(new Headers({ 'x-eb-ua-class': 'ai-user-fetch', 'user-agent': 'Mozilla/5.0' })), { traffic: null, ua_class: null }, 'override ignored without the test marker');
+  assert.deepEqual(t.requestTraffic(new Headers({ 'x-eb-traffic': 'TEST', 'x-eb-ua-class': 'Bad Value!' })), { traffic: 'test', ua_class: null });
+  assert.deepEqual(t.requestTraffic(null), { traffic: null, ua_class: null });
+});
+
+test('track.mjs stays under 120 lines and the plan schema parses', () => {
+  assert.ok(fs.readFileSync(path.join(SA, 'track.mjs'), 'utf8').split('\n').length <= 121);
   const s = JSON.parse(fs.readFileSync(path.join(SA, 'plan.schema.json'), 'utf8'));
   assert.equal(s.title, 'analytics-plan/1');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(SA, 'check.json'), 'utf8')).commands[0].run, ['node', '.standards/analytics-web/lint.mjs']);
