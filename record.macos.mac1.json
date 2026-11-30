@@ -1,0 +1,53 @@
+{
+  "schema": "ci-record/1",
+  "key": "fdee5e2ba5f00a11ac437db390ad2cab9622cbc7ef7b3d877c5c9a6b2bd3e041",
+  "tree": "75dbd5cde5de465ba1caae2de66953bef9267266",
+  "commit": "559dfed319b6499f7c6beeb367b1c1c83edf5abb",
+  "base": "f6c5a35bbb6a753a7c9ca5fb10761bdd9b580ed1",
+  "ci_local_version": "1.5.0",
+  "toolchain": {
+    "os": "macos",
+    "arch": "arm64",
+    "probes": {
+      "node": "26.12.1",
+      "go": "1.23.12"
+    }
+  },
+  "manifest_sha256": "8025df262649dff69e731a2ceeb234c843766f755675e11079f01da12594458f",
+  "os": "macos",
+  "host": "Mac.tail8088ee.ts.net",
+  "signer": "hermes@mac1",
+  "created": "2026-11-30T23:22:20Z",
+  "outcome": "pass",
+  "reason": null,
+  "suites": [
+    {
+      "id": "append-only",
+      "required": true,
+      "status": "passed",
+      "duration_s": 0,
+      "log_sha256": "9552ce143d8e71532bb6094b5de92bcb09369b450af116865c00cd28230ac5c5"
+    },
+    {
+      "id": "kit-sums",
+      "required": true,
+      "status": "passed",
+      "duration_s": 0.5,
+      "log_sha256": "7b59a15e483ea0b8c4948af64866fd2aa57619c6b4b6d5c992d9948df1662998"
+    },
+    {
+      "id": "unit",
+      "required": true,
+      "status": "passed",
+      "duration_s": 29.7,
+      "log_sha256": "afbbf70616024029dc4cb97d0cc0ea235977b43b4bb86c494f62274c4d0363b6"
+    },
+    {
+      "id": "fixture-sync",
+      "required": true,
+      "status": "passed",
+      "duration_s": 100.9,
+      "log_sha256": "f58790ae7f89fbacb268817c69785e12d36561cb9608d6ade747b8380110e02b"
+    }
+  ]
+}
