@@ -2,8 +2,8 @@
 // Vendored by HelloHowAreYouHaveANiceDay/standards (profile analytics-web); do not edit -- re-run sync.
 // Zero dependencies, offline. Lints a site's tier-1 analytics code against its own analytics.plan.json: plan valid (A1),
 // one gtag tag (A2), events named in the plan (A3), no PII params (A4), host gate (A5), consent default + URL allowlist (A6),
-// no PostHog at tier 1 (A7), UTM shape (A8), test harnesses never send a real bot UA (A9) and mark themselves (A10),
-// first-party telemetry and raw GA4 config carry the traffic class (A11). Rules: RULES.md here; standard: docs/analytics.md.
+// no PostHog at tier 1 (A7), UTM shape (A8), test harnesses never send a real bot UA (A10) and mark themselves (A11),
+// first-party telemetry and raw GA4 config carry the traffic class (A12). Rules: RULES.md here; standard: docs/analytics.md.
 //
 //   node .standards/analytics-web/lint.mjs [repo-root]
 //
@@ -35,7 +35,7 @@ const GTAG_JS = /googletagmanager\.com\/gtag\/js/g;
 const GTAG_CONFIG = /\bgtag\s*\(\s*['"`]config['"`]/g;
 const CONSENT_DEFAULT = /\bgtag\s*\(\s*['"`]consent['"`]\s*,\s*['"`]default['"`]/;
 const SINK_INIT = /\binitAnalytics\s*\(|\binitSnippet\s*\(/;
-// A9-A11 (test and internal traffic, docs/analytics.md T1-T2). Harness = smoke/e2e/uptime code that hits a deployed site;
+// A10-A12 (test and internal traffic, docs/analytics.md T1-T2). Harness = smoke/e2e/uptime code that hits a deployed site;
 // unit tests (*.test.*) are not harnesses, so classifier tables and their tests may name real bots.
 const HARNESS = /(^|\/)(scripts|e2e|tests?|playwright|smoke|synthetics?|monitors?)\/|(^|\/)playwright\.config\.[cm]?[jt]s$|\.spec\.[cm]?[jt]sx?$/;
 const UNIT = /\.test\.[a-z]+$/;
@@ -178,17 +178,17 @@ export function lint(root) {
       if (/[A-Z]/.test(v)) warnAt('A8', f, t, m.index, `a link's utm_${m[1]} has uppercase (fix: lowercase every utm value; GA4 treats case as a different source)`);
       else if (m[1] === 'medium' && v && !/[${}]/.test(v) && !MEDIUMS.includes(v)) warnAt('A8', f, t, m.index, `a link's utm_medium is not one of ${MEDIUMS.join(' | ')} (fix: pick from the fixed list)`);
     }
-    // A9/A10 test harnesses (scanned before the test-file skip: harnesses live in tests/, e2e/, scripts/).
+    // A10/A11 test harnesses (scanned before the test-file skip: harnesses live in tests/, e2e/, scripts/).
     if (isHarness) {
       const lines = t.split('\n');
       let off = 0;
       for (let i = 0; i < lines.length; i++) {
         const ctx = lines.slice(Math.max(0, i - 2), i + 1).join('\n');
-        if (BOT_UA.test(lines[i]) && UA_CTX.test(ctx) && !/x-eb-ua-class/i.test(lines[i])) warnAt('A9', f, t, off, 'a test harness sends a real bot User-Agent (fix: send UA "<tool> everbeach-test/<ver>" with x-eb-traffic: test, and x-eb-ua-class: <class> to exercise bot code paths; never impersonate a real bot)');
+        if (BOT_UA.test(lines[i]) && UA_CTX.test(ctx) && !/x-eb-ua-class/i.test(lines[i])) warnAt('A10', f, t, off, 'a test harness sends a real bot User-Agent (fix: send UA "<tool> everbeach-test/<ver>" with x-eb-traffic: test, and x-eb-ua-class: <class> to exercise bot code paths; never impersonate a real bot)');
         off += lines[i].length + 1;
       }
       const isPwConfig = /(^|\/)playwright\.config\.[cm]?[jt]s$/.test(f);
-      if ((isPwConfig || SMOKE.test(f)) && (!TEST_UA.test(t) || !TEST_HDR.test(t))) warnAt('A10', f, t, 0, `${isPwConfig ? 'Playwright config' : 'smoke/uptime script'} does not mark its traffic as test (fix: UA token everbeach-test/<ver> and header x-eb-traffic: test${isPwConfig ? ' via use.userAgent + use.extraHTTPHeaders' : ' on every request'})`);
+      if ((isPwConfig || SMOKE.test(f)) && (!TEST_UA.test(t) || !TEST_HDR.test(t))) warnAt('A11', f, t, 0, `${isPwConfig ? 'Playwright config' : 'smoke/uptime script'} does not mark its traffic as test (fix: UA token everbeach-test/<ver> and header x-eb-traffic: test${isPwConfig ? ' via use.userAgent + use.extraHTTPHeaders' : ' on every request'})`);
     }
     if (!isCode || TEST.test(f)) continue;
 
@@ -215,13 +215,13 @@ export function lint(root) {
       if (!/page_location\s*:\s*[^,}]*redactUrl\s*\(/.test(args)) warnAt('A6', f, t, first.index, "gtag('config') page_location does not go through redactUrl (fix: page_location: redactUrl(location.href))");
     }
 
-    // A11 the traffic class reaches every sink: first-party calls that send visitId() also send trafficHeaders(); a raw
+    // A12 the traffic class reaches every sink: first-party calls that send visitId() also send trafficHeaders(); a raw
     // gtag('config') outside initAnalytics/initSnippet sets traffic_type.
     if (/\bvisitId\s*\(\s*\)/.test(t) && !/\bfunction\s+visitId\b/.test(t) && !/\btrafficHeaders\s*\(/.test(t) && !/\brequestTraffic\s*\(/.test(t)) {
       const m = /\bvisitId\s*\(\s*\)/.exec(t);
-      warnAt('A11', f, t, m.index, 'sends visitId() to first-party telemetry without trafficHeaders() (fix: spread ...trafficHeaders() into the same fetch headers so test/internal rows are flagged at the source)');
+      warnAt('A12', f, t, m.index, 'sends visitId() to first-party telemetry without trafficHeaders() (fix: spread ...trafficHeaders() into the same fetch headers so test/internal rows are flagged at the source)');
     }
-    if (first && !SINK_INIT.test(t) && !/traffic_type/.test(t)) warnAt('A11', f, t, first.index, "raw gtag('config') never sets traffic_type (fix: call initAnalytics(plan) or initSnippet(plan); they add traffic_type: 'internal' for staff browsers and disable GA4 for test harnesses)");
+    if (first && !SINK_INIT.test(t) && !/traffic_type/.test(t)) warnAt('A12', f, t, first.index, "raw gtag('config') never sets traffic_type (fix: call initAnalytics(plan) or initSnippet(plan); they add traffic_type: 'internal' for staff browsers and disable GA4 for test harnesses)");
 
     // A3/A4 event calls: track(...), gtag('event', ...), the plan's wrappers (callers are checked, not their bodies).
     const calls = [];

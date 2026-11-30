@@ -15,12 +15,13 @@ prints a param value, URL or UTM value (only the file and line).
 | A6 | WARN | no consent default before `gtag('config')`, or its `page_location` does not go through `redactUrl` | Consent Mode v2 |
 | A7 | WARN | PostHog is loaded while the plan says `tier: 1` | ladder |
 | A8 | WARN | a link carrying `utm_*` with uppercase, or `utm_medium` outside `social video email referral community partner` (also scans `.md .mdx`) | UTM best practices |
-| A9 | WARN | a test harness (`scripts/ tests/ e2e/ playwright/ smoke/ monitors/`, `*.spec.*`, `playwright.config.*`; not `*.test.*` unit tests) sets a User-Agent naming a real bot (`ChatGPT-User GPTBot OAI-SearchBot Googlebot bingbot ClaudeBot Claude-User PerplexityBot Perplexity-User Applebot CCBot Bytespider Amazonbot ...`) | T1; RFC 9110 10.1.5 |
-| A10 | WARN | `playwright.config.*` or a `smoke*/uptime*/synthetic*/canary*` script lacks the UA token `everbeach-test/` or the header `x-eb-traffic` | T1; Datadog/Checkly synthetic markers |
-| A11 | WARN | code sends `visitId()` without `trafficHeaders()` (or `requestTraffic()`), or a raw `gtag('config')` outside `initAnalytics`/`initSnippet` never sets `traffic_type` | T2/T3; GA4 internal-traffic filter |
+| A9 | - | reserved for the spec's planned geo-param rule (third-party geo params only `target_state`, `target_relation`, `target_distance`); not shipped | spec "User dimensions" |
+| A10 | WARN | a test harness (`scripts/ tests/ e2e/ playwright/ smoke/ monitors/`, `*.spec.*`, `playwright.config.*`; not `*.test.*` unit tests) sets a User-Agent naming a real bot (`ChatGPT-User GPTBot OAI-SearchBot Googlebot bingbot ClaudeBot Claude-User PerplexityBot Perplexity-User Applebot CCBot Bytespider Amazonbot ...`) | T1; RFC 9110 10.1.5 |
+| A11 | WARN | `playwright.config.*` or a `smoke*/uptime*/synthetic*/canary*` script lacks the UA token `everbeach-test/` or the header `x-eb-traffic` | T1; Datadog/Checkly synthetic markers |
+| A12 | WARN | code sends `visitId()` without `trafficHeaders()` (or `requestTraffic()`), or a raw `gtag('config')` outside `initAnalytics`/`initSnippet` never sets `traffic_type` | T2/T3; GA4 internal-traffic filter |
 
-Scans tracked `.html .astro .njk .ts .tsx .js .mjs .vue` (A8 also `.md .mdx`; A9/A10 harness `.js .mjs .cjs .ts .mts .sh`),
-skipping vendored and build dirs; A2-A7 and A11 skip test files. WARN does not fail the gate; flipping A2-A11 to FAIL is
+Scans tracked `.html .astro .njk .ts .tsx .js .mjs .vue` (A8 also `.md .mdx`; A10/A11 harness `.js .mjs .cjs .ts .mts .sh`),
+skipping vendored and build dirs; A2-A7 and A12 skip test files. WARN does not fail the gate; flipping A2-A8 and A10-A12 to FAIL is
 a major release (2.0.0, kit semver: unchanged code can newly fail) once the followers are clean.
 
 Suppress one finding with `standards: analytics-ok -- <reason>` on its line or the line above (a reason is required).

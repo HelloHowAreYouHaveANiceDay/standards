@@ -2,7 +2,7 @@
 
 Applies to every web property we run. Scope is user-side analytics: browser events, GA4, Search Console, Bing
 Webmaster Tools, first-party AE/D1 product events and their warehouse landing. Server error logging is a separate
-standard. Offline lint: the `analytics-web` profile (`.standards/analytics-web/`, rules A1-A11, see its RULES.md). Live
+standard. Offline lint: the `analytics-web` profile (`.standards/analytics-web/`, rules A1-A8, A10-A12, see its RULES.md). Live
 check: `scripts/analytics-audit.mjs` (section 9). Spec: wiki `projects/spec--analytics-standard.md` (v2).
 
 ## 1. Ladder and triggers
@@ -76,13 +76,13 @@ Expect cookieless pings to lower GA4 user counts in the region. [Consent Mode v2
 1. Add it to `analytics.plan.json`: name, `stage`, `sinks`, params with enums, `key_event` and `"dim": true` where
    needed. The plan is the source for key events and custom dimensions.
 2. Send it through `track(name, params)` (or a plan `wrapper`). Literal names only.
-3. `node .standards/check.mjs </dev/null` must exit 0 (lint A1-A11).
+3. `node .standards/check.mjs </dev/null` must exit 0 (lint A1-A8, A10-A12).
 4. After merge, the coordinator registers the key event / custom dims in GA4 (admin writes are never in a PR) and runs
    the audit: G1/G2 must PASS and G3 passes once the event has fired in prod.
 
 ## 7. Offline lint
 
-`analytics-web` rules A1-A11 run in `check.mjs`; A1 FAILs, A2-A11 WARN in 1.x and flip to FAIL in 2.0.0 (unchanged
+`analytics-web` rules A1-A8, A10-A12 run in `check.mjs`; A1 FAILs, A2-A8 and A10-A12 WARN in 1.x and flip to FAIL in 2.0.0 (unchanged
 code can newly fail, so a major) once followers are clean. Suppress one finding with `standards: analytics-ok -- <reason>`.
 
 ## 8. Studio-side admin steps (coordinator, token-bound)
@@ -183,7 +183,7 @@ but these headers are private and never standardized. `Sec-*` names cannot be se
 
 Trust: anyone can send `x-eb-traffic`. The worst a stranger can do is mark their own rows test/internal and drop out of
 people metrics, the same as an analytics opt-out, and the override only changes the UA class on rows already marked
-test. Lint A9-A11 (WARN) check the code side: no real-bot UA in harnesses, the marker on Playwright configs and smoke
+test. Lint A10-A12 (WARN) check the code side: no real-bot UA in harnesses, the marker on Playwright configs and smoke
 scripts, `trafficHeaders()` next to `visitId()`, and `traffic_type` on a raw `gtag('config')`.
 
 ## Sources

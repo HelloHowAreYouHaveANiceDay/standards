@@ -13,11 +13,11 @@ Tier-1 user-side analytics (GA4, with GSC and Bing WMT beside it) for every web 
   `initAnalytics` / `initSnippet` add `traffic_type: 'internal'` to the GA4 config for staff browsers and set
   `ga-disable-<id>` for harness browsers (dataLayer still fills); at tier 2 PostHog events carry `traffic_type`.
   Unflagged visitors get byte-identical GA4 calls.
-- New WARN rules: A9 (a test harness sends a real bot User-Agent), A10 (Playwright config / smoke script lacks the
-  `everbeach-test/` token or `x-eb-traffic`), A11 (`visitId()` without `trafficHeaders()`; a raw `gtag('config')` without
-  `traffic_type`). Minor: off-by-default WARN rules, nothing newly fails.
+- New WARN rules: A10 (a test harness sends a real bot User-Agent), A11 (Playwright config / smoke script lacks the
+  `everbeach-test/` token or `x-eb-traffic`), A12 (`visitId()` without `trafficHeaders()`; a raw `gtag('config')` without
+  `traffic_type`). Minor: off-by-default WARN rules, nothing newly fails. A9 stays reserved for the spec's planned geo-param rule.
 - Versioning note: 1.0.0 said A2-A8 flip to FAIL "in 1.1.0". Under the kit's semver a WARN -> FAIL flip lets unchanged
-  code newly fail, so it is a major. The flip (now A2-A11) moves to 2.0.0, and this minor takes 1.1.0.
+  code newly fail, so it is a major. The flip (now A2-A8 and A10-A12) moves to 2.0.0, and this minor takes 1.1.0.
 
 ## 1.0.1
 

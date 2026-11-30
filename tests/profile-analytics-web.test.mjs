@@ -1,4 +1,4 @@
-// analytics-web 1.1.0: lint.mjs passing and failing cases per rule A1-A11, and track.mjs unit tests
+// analytics-web 1.1.0: lint.mjs passing and failing cases per rule A1-A8, A10-A12, and track.mjs unit tests
 // (redactUrl, consent default per time zone, in-memory visit id, never throws, no double config, no PostHog at tier 1,
 // test/internal traffic marking: trafficType, trafficHeaders, requestTraffic, GA4 traffic_type / ga-disable).
 import test from 'node:test';
@@ -147,35 +147,35 @@ test('A8: uppercase utm values and off-list mediums warn (code and markdown); va
   assert.deepEqual(run({ 'posts/a.md': '[go](https://x.test/?utm_source=x&utm_medium=social&utm_campaign=launch-2026-11)\n' }).warns, []);
 });
 
-test('A9 (1.1.0): a harness sending a real bot UA warns; unit tests, classifier tables and x-eb-ua-class do not', () => {
+test('A10 (1.1.0): a harness sending a real bot UA warns; unit tests, classifier tables and x-eb-ua-class do not', () => {
   const smoke = "const r = await fetch(base + '/?address=x', {\n  headers: { 'User-Agent': 'ChatGPT-User/1.0' },\n});\n";
-  assert.ok(has(run({ 'scripts/smoke.mjs': smoke }).warns, /A9\] scripts\/smoke\.mjs:2: a test harness sends a real bot User-Agent/));
-  assert.ok(has(run({ 'scripts/check.mjs': "await get(path, { ua: 'ChatGPT-User/1.0' });\n" }).warns, /A9\] scripts\/check\.mjs:1:/));
-  assert.ok(has(run({ 'tests/browser/agent.spec.ts': "test.use({ userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1)' });\n" }).warns, /A9\] tests\/browser\/agent\.spec\.ts:1:/));
-  assert.ok(has(run({ 'scripts/probe.sh': "curl -A 'GPTBot/1.1' https://example.com/\n" }).warns, /A9\] scripts\/probe\.sh:1:/));
-  const quiet = (files) => assert.ok(!has(run(files).warns, /A9\]/), JSON.stringify(Object.keys(files)));
+  assert.ok(has(run({ 'scripts/smoke.mjs': smoke }).warns, /A10\] scripts\/smoke\.mjs:2: a test harness sends a real bot User-Agent/));
+  assert.ok(has(run({ 'scripts/check.mjs': "await get(path, { ua: 'ChatGPT-User/1.0' });\n" }).warns, /A10\] scripts\/check\.mjs:1:/));
+  assert.ok(has(run({ 'tests/browser/agent.spec.ts': "test.use({ userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1)' });\n" }).warns, /A10\] tests\/browser\/agent\.spec\.ts:1:/));
+  assert.ok(has(run({ 'scripts/probe.sh': "curl -A 'GPTBot/1.1' https://example.com/\n" }).warns, /A10\] scripts\/probe\.sh:1:/));
+  const quiet = (files) => assert.ok(!has(run(files).warns, /A10\]/), JSON.stringify(Object.keys(files)));
   quiet({ 'src/lib/ua.test.ts': "classify({ 'user-agent': 'ChatGPT-User/1.0' });\n" });
   quiet({ 'src/lib/ua.ts': "const AI = /ChatGPT-User|GPTBot/; // user-agent table\n" });
   quiet({ 'scripts/smoke.mjs': "// everbeach-test/1 x-eb-traffic\nconst h = { 'user-agent': 'smoke everbeach-test/1.0', 'x-eb-traffic': 'test', 'x-eb-ua-class': 'ai-user-fetch' }; // ChatGPT-User path\n" });
   quiet({ 'scripts/probe.mjs': "// standards: analytics-ok -- pre-launch bot-access audit against our own staging only\nfetch(u, { headers: { 'user-agent': 'GPTBot/1.1' } });\n" });
 });
 
-test('A10 (1.1.0): Playwright config and smoke scripts must carry the test UA token and x-eb-traffic', () => {
+test('A11 (1.1.0): Playwright config and smoke scripts must carry the test UA token and x-eb-traffic', () => {
   const pw = "export default defineConfig({ use: { baseURL: process.env.BASE } });\n";
-  assert.ok(has(run({ 'playwright.config.ts': pw }).warns, /A10\] playwright\.config\.ts:1: Playwright config does not mark its traffic as test/));
+  assert.ok(has(run({ 'playwright.config.ts': pw }).warns, /A11\] playwright\.config\.ts:1: Playwright config does not mark its traffic as test/));
   const pwOk = "export default defineConfig({ use: { userAgent: `${devices['Desktop Chrome'].userAgent} everbeach-test/1.0`, extraHTTPHeaders: { 'x-eb-traffic': 'test' } } });\n";
-  assert.ok(!has(run({ 'playwright.config.ts': pwOk }).warns, /A10\]/));
-  assert.ok(has(run({ 'scripts/smoke.mjs': "await fetch(base, { headers: { 'user-agent': 'smoke-check/1.0' } });\n" }).warns, /A10\] scripts\/smoke\.mjs:1: smoke\/uptime script does not mark/));
-  assert.ok(!has(run({ 'scripts/build-sitemap.mjs': "await fetch(base);\n" }).warns, /A10\]/), 'only smoke/uptime/synthetic/canary scripts');
+  assert.ok(!has(run({ 'playwright.config.ts': pwOk }).warns, /A11\]/));
+  assert.ok(has(run({ 'scripts/smoke.mjs': "await fetch(base, { headers: { 'user-agent': 'smoke-check/1.0' } });\n" }).warns, /A11\] scripts\/smoke\.mjs:1: smoke\/uptime script does not mark/));
+  assert.ok(!has(run({ 'scripts/build-sitemap.mjs': "await fetch(base);\n" }).warns, /A11\]/), 'only smoke/uptime/synthetic/canary scripts');
 });
 
-test('A11 (1.1.0): visitId() without trafficHeaders() warns; raw gtag config without traffic_type warns', () => {
+test('A12 (1.1.0): visitId() without trafficHeaders() warns; raw gtag config without traffic_type warns', () => {
   const bad = "import { visitId } from './.standards/analytics-web/track.mjs';\nfetch('/api/lookup', { headers: { 'x-visit-id': visitId() } });\n";
-  assert.ok(has(run({ 'src/lookup.ts': bad }).warns, /A11\] src\/lookup\.ts:2: sends visitId\(\) to first-party telemetry without trafficHeaders\(\)/));
+  assert.ok(has(run({ 'src/lookup.ts': bad }).warns, /A12\] src\/lookup\.ts:2: sends visitId\(\) to first-party telemetry without trafficHeaders\(\)/));
   const ok = "import { visitId, trafficHeaders } from './.standards/analytics-web/track.mjs';\nfetch('/api/lookup', { headers: { 'x-visit-id': visitId(), ...trafficHeaders() } });\n";
   assert.deepEqual(run({ 'src/lookup.ts': ok }).warns, []);
   const raw = "<script>if (location.hostname !== 'example.com') window['ga-disable-G-ABC123XYZ'] = true;\ngtag('consent','default',{ad_storage:'denied'});\ngtag('config','G-ABC123XYZ',{page_location: redactUrl(location.href)});</script>\n";
-  assert.ok(has(run({ 'src/index.html': raw }).warns, /A11\] src\/index\.html:3: raw gtag\('config'\) never sets traffic_type/));
+  assert.ok(has(run({ 'src/index.html': raw }).warns, /A12\] src\/index\.html:3: raw gtag\('config'\) never sets traffic_type/));
   assert.deepEqual(run({}).warns, [], 'initAnalytics pages are clean');
 });
 
