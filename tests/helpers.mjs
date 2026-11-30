@@ -7,6 +7,9 @@ import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+// Child processes (e.g. a released ci.mjs that makes its own temp tree) inherit a real-path TMPDIR, see tmpdir().
+if (process.platform === 'darwin') process.env.TMPDIR = fs.realpathSync(os.tmpdir());
+
 export const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SYNC = path.join(KIT_ROOT, 'sync.mjs');
 export const WHO = path.join(KIT_ROOT, 'who.mjs');
@@ -16,7 +19,10 @@ export const APPEND_ONLY = path.join(KIT_ROOT, 'scripts', 'append-only.mjs');
 export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
 export function tmpdir(prefix = 'standards-test-') {
-  const base = process.env.RUNNER_TEMP || os.tmpdir();
+  // realpath: on macOS os.tmpdir() is under /var -> /private/var, and a script run by an absolute symlinked path
+  // fails the vendored scripts' `argv[1] === import.meta.url` main guard (Node reports the real path), so it silently
+  // does nothing. Followers run `node .standards/...` relative to a real cwd and are not affected.
+  const base = fs.realpathSync(process.env.RUNNER_TEMP || os.tmpdir());
   return fs.mkdtempSync(path.join(base, prefix));
 }
 
