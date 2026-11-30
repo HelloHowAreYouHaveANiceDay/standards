@@ -1,0 +1,57 @@
+{
+  "$schema": "ui-audit/1",
+  "site": "example.com",
+  "bases": {
+    "live": "https://example.com",
+    "preview": "https://preview.example.com"
+  },
+  "breakpoints": ["40rem", "48rem", "64rem", "80rem"],
+  "masks": [{ "role": "payment-frame" }, { "selector": ".map" }],
+  "checkout": { "api": "/api/checkout", "expireSessions": true },
+  "budgets": {},
+  "steps": [
+    {
+      "id": "landing",
+      "name": "Landing",
+      "url": "/",
+      "sweep": true
+    },
+    {
+      "id": "result",
+      "name": "Free result",
+      "actions": [
+        { "fill": { "label": "Address", "text": "1600 Pennsylvania Ave NW, Washington, DC" } },
+        { "press": { "label": "Address", "key": "Enter" } },
+        { "waitFor": { "role": "result", "timeout": 20000 } }
+      ],
+      "requires": ["result"],
+      "sweep": true
+    },
+    {
+      "id": "offer",
+      "name": "Offer",
+      "actions": [{ "scroll": { "role": "offer" } }],
+      "requires": ["offer", "offer-cta", "price"]
+    },
+    {
+      "id": "checkout",
+      "name": "Checkout panel",
+      "checkout": true,
+      "actions": [
+        { "click": { "role": "offer-cta" } },
+        { "waitFor": { "role": "payment-frame", "timeout": 20000 } }
+      ],
+      "requires": ["checkout-panel", "checkout-heading", "checkout-total", "payment-frame"]
+    },
+    {
+      "id": "thanks",
+      "name": "Thanks / delivery",
+      "actions": [
+        { "mockRoute": { "urlIncludes": "/api/order", "json": { "status": "paid", "reports": [{ "address": "1600 Pennsylvania Ave NW", "url": "/r/demo.pdf" }] } } },
+        { "goto": "/thanks?session_id=cs_test_audit" },
+        { "waitFor": { "role": "delivery-list" } }
+      ],
+      "requires": ["delivery-list"]
+    }
+  ]
+}
