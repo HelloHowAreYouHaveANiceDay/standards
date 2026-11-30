@@ -7,7 +7,8 @@
 //                   (--preflight: only probe the toolchain pins; a host that cannot run writes no record)
 //   sign RECORD     ssh-keygen -Y sign (namespace ci-result@hhay) -> RECORD.sig
 //   publish RECORD  put RECORD + .sig on refs/ci/<tree> (keeps the other hosts' records) and push it
-//   verify          the mechanical check: signatures, tree, toolchain, suites, os_required ("any" or an all-of list)
+//   verify          the mechanical check: signatures, tree, toolchain, suites, os_required ("any" or an all-of list).
+//                   any-mode (1.8.0): one passing record carries the gate; failing records become non-blocking notes
 //   status          verify, then POST commit status `builder-ci` (the only poster; --dry-run prints the request).
 //                   Reads NO reviews (1.6.0): a change under .standards/ci-local is approved only when the trusted caller passes --approved
 //   check-manifest  lint ci/suites.json and the allowed-signers file
@@ -28,7 +29,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.7.0';
+export const VERSION = '1.8.0';
 const NS = 'ci-result@hhay';
 const SCHEMA = 'ci-local/1';
 const RECORD_SCHEMA = 'ci-record/1';
@@ -529,7 +530,8 @@ function readRef(cwd, ref) {
 }
 
 // Record files that an older commit on the ref carried and a later publish replaced (a host re-running writes the same
-// file name): { name, rec buffer, sig buffer }. verify counts a failing one: a red is never out-voted (ci-local 1.3.0).
+// file name): { name, rec buffer, sig buffer }. verify counts a failing one: in all-of mode a red is never out-voted
+// (ci-local 1.3.0); in any-mode it is non-blocking once any record passes (1.8.0).
 function replacedRecords(cwd, ref, tip) {
   const revs = gitTry(cwd, ['rev-list', ref]);
   if (!revs) return [];
@@ -635,7 +637,8 @@ export function verifyCore(o, cwd) {
     const diff = gitTry(cwd, ['diff', '--name-only', defRef, sha, '--', ...GATED_PATHS]);
     if (diff && !o.approved) fail('manifest-changed', `differs from ${defRef}: ${diff.split('\n').slice(0, 3).join(', ')} (needs --approved from the trusted caller)`);
   }
-  // os_required: "any" = every verified record counts, one passing record suffices; a list = all-of (each OS needs a record).
+  // os_required: "any" = every verified record counts, one passing record suffices (1.8.0: failing records are then
+  // non-blocking notes); a list = all-of (each OS needs a record, and any failing one is a fail).
   const osSpec = o.os ? [o.os] : (defManifest?.os_required ?? head.os_required);
   const anyMode = osSpec === 'any';
   summary.os_required = osSpec;
@@ -652,6 +655,8 @@ export function verifyCore(o, cwd) {
   const note = (code, detail) => summary.notes.push({ code, detail });
   // Rule (1.3.0): for the same tree and OS any failing verified record is a fail. A host re-running replaces its own
   // record file, so older ref commits are read too; only their FAILING records count (a replaced pass changes nothing).
+  // 1.8.0 (owner 2026-11-29, "no single os should be blocking"): in any-mode that holds only while no record passes;
+  // once one does, every failing record (another OS's, or a replaced one of the same OS) is a non-blocking note.
   const candidates = Object.keys(files).filter((n) => /^record\.[a-z]+(?:\.[A-Za-z0-9_-]+)?\.json$/.test(n)).sort().map((name) => ({ name, buf: files[name], sig: files[`${name}.sig`], replaced: false }));
   for (const h of replacedRecords(cwd, ref, files)) candidates.push({ ...h, replaced: true });
   for (const { name, buf, sig: sigBuf, replaced } of candidates) {
@@ -680,20 +685,34 @@ export function verifyCore(o, cwd) {
   }
   const missing = anyMode ? [] : osSpec.filter((x) => !usable.some((r) => r.os === x));
   if (!usable.length && !missing.length) waiting.push('no usable record yet');
-  for (const r of usable) if (r.outcome !== 'pass') fail('record-failed', `${r.os}: ${r.reason ?? 'outcome fail'}${r.replaced ? ' (replaced by a later record; a failing record for the tree is never out-voted)' : ''}`);
+  // 1.8.0 any-mode: with at least one passing record, failing records are notes and the suite checks read passes only
+  const passing = usable.filter((r) => r.outcome === 'pass');
+  const nonBlocking = anyMode && passing.length > 0;
+  const gating = nonBlocking ? passing : usable;
+  for (const r of usable.filter((x) => x.outcome !== 'pass')) {
+    const why = `${r.os}: ${r.reason ?? 'outcome fail'}`;
+    if (!nonBlocking) { fail('record-failed', `${why}${r.replaced ? ' (replaced by a later record; a failing record for the tree is never out-voted)' : ''}`); continue; }
+    const ft = idsBy(r, 'failed_tests');
+    summary.notes.push({ code: 'record-failed-nonblocking', detail: `${why}${r.replaced ? ' (replaced by a later record)' : ''}; non-blocking: ${passing.map((x) => x.os).join(', ')} passed`, os: r.os, signer: r.signer, reason: r.reason ?? 'outcome fail', failed_suites: (r.suites ?? []).filter((x) => x.status === 'failed').map((x) => x.id), ...(Object.keys(ft).length ? { failed_tests: ft } : {}), ...(r.replaced ? { replaced: true } : {}) });
+  }
   for (const s of head.suites.filter((x) => x.required)) {
-    const sts = usable.map((r) => ({ os: r.os, st: r.suites?.find((x) => x.id === s.id)?.status }));
+    const sts = gating.map((r) => ({ os: r.os, st: r.suites?.find((x) => x.id === s.id)?.status }));
     const failedOn = sts.find((x) => x.st === 'failed');
     if (failedOn) { fail('suite-failed', `${s.id} failed on ${failedOn.os}`); continue; }
     // skipped:os is only honest on a host the suite excludes
     const abuse = sts.find((x) => x.st === 'skipped:os' && ((s.os ?? 'any') === 'any' || s.os === x.os));
     if (abuse) { fail('skipped-os-abuse', `${s.id} was skipped:os on a ${abuse.os} record, but the suite includes ${abuse.os}`); continue; }
-    if (!usable.length) continue;
+    if (!gating.length) continue;
     if (sts.some((x) => x.st === 'passed' || x.st === 'flaky')) continue;
     const bad = sts.find((x) => x.st === undefined); if (bad) { fail('suite-missing', `${s.id} absent from the ${bad.os} record`); continue; }
     const selected = suiteSelected(s, changed);
     const allPresent = (s.if_exists ?? []).every((p) => git(cwd, ['cat-file', '-e', `${sha}:${p}`]).code === 0);
-    if (sts.every((x) => x.st === 'skipped:os')) waiting.push(`${s.id}: needs a ${s.os} host`);
+    if (sts.every((x) => x.st === 'skipped:os')) {
+      // an OS-bound suite no passing record could run, and that failed on its own OS's (non-blocking) record, is red
+      const ranRed = usable.find((r) => r.outcome !== 'pass' && r.suites?.find((x) => x.id === s.id)?.status === 'failed');
+      if (ranRed) fail('suite-failed', `${s.id} failed on ${ranRed.os} (no passing record runs it)`);
+      else waiting.push(`${s.id}: needs a ${s.os} host`);
+    }
     else if (sts.some((x) => x.st === 'skipped:path') && selected) fail('skipped-path-abuse', `${s.id} was skipped by path but the diff selects it`);
     else if (sts.some((x) => x.st === 'skipped:absent') && allPresent) fail('skipped-absent-abuse', `${s.id} was skipped for absent files that exist at the head`);
     else if (!sts.some((x) => x.st === 'skipped:path' || x.st === 'skipped:absent')) fail('suite-missing', `${s.id}: ${sts.map((x) => `${x.os}=${x.st}`).join(' ')}`);
@@ -713,11 +732,23 @@ function cmdVerify(o) {
 }
 
 // ---------- status ----------
-export function statusRequest({ repo, sha, verdict, reasons, missing, waiting = [], tree, apiBase, targetUrl, suitesDropped = [] }) {
+// 1.8.0: "pass (windows failed: a, b; linux failed: setup-failed: x)" when any-mode non-blocking failures exist
+export function nonBlockingSummary(notes = []) {
+  const byOs = new Map();
+  for (const n of notes.filter((x) => x.code === 'record-failed-nonblocking')) {
+    const items = byOs.get(n.os) ?? [];
+    for (const i of n.failed_suites?.length ? n.failed_suites : [n.reason]) if (!items.includes(i)) items.push(i);
+    byOs.set(n.os, items);
+  }
+  return [...byOs].map(([o, items]) => `${o} failed: ${items.join(', ')}`).join('; ');
+}
+
+export function statusRequest({ repo, sha, verdict, reasons, missing, waiting = [], tree, apiBase, targetUrl, suitesDropped = [], notes = [] }) {
   const state = { pass: 'success', pending: 'pending', fail: 'failure' }[verdict];
   const suffix = suitesDropped.length ? `; suites dropped: ${suitesDropped.join(', ')}` : '';
   const fit = (d, s) => (d.length + s.length > 140 ? `${d.slice(0, Math.max(0, 137 - s.length))}...` : d) + s;
-  const desc = verdict === 'pass' ? 'signed records verified' : verdict === 'pending' ? (missing.length ? `waiting for ${missing.join(', ')} record` : waiting[0]) : `${reasons[0].code}: ${reasons[0].detail}`;
+  const nb = nonBlockingSummary(notes);
+  const desc = verdict === 'pass' ? (nb ? `pass (${nb})` : 'signed records verified') : verdict === 'pending' ? (missing.length ? `waiting for ${missing.join(', ')} record` : waiting[0]) : `${reasons[0].code}: ${reasons[0].detail}`;
   return {
     method: 'POST',
     url: `${apiBase}/repos/${repo}/statuses/${sha}`,
@@ -738,7 +769,7 @@ async function cmdStatus(o) {
   const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
   const v = verifyCore(o, cwd);
   const verdict = verdictOf(v);
-  const req = statusRequest({ repo, sha: v.sha, verdict, reasons: v.reasons, missing: v.pending ?? [], waiting: v.waiting, tree: v.tree, apiBase, targetUrl: o['target-url'], suitesDropped: v.summary.suites_dropped ?? [] });
+  const req = statusRequest({ repo, sha: v.sha, verdict, reasons: v.reasons, missing: v.pending ?? [], waiting: v.waiting, tree: v.tree, apiBase, targetUrl: o['target-url'], suitesDropped: v.summary.suites_dropped ?? [], notes: v.summary.notes });
   if (o['dry-run']) return { exit: 0, result: { dry_run: true, verdict, request: req } };
   if (!token) throw new CiError('no-token', 'status needs GH_TOKEN (or GITHUB_TOKEN) in the environment');
   const res = await fetch(req.url, { method: 'POST', headers: { ...req.headers, Authorization: `Bearer ${token}` }, body: JSON.stringify(req.body) });
@@ -801,7 +832,7 @@ export async function main(argv) {
   }
 }
 function humanLine(verb, r) {
-  if (verb === 'verify') return `verify: ${r.verdict}${r.reasons.length ? ` (${r.reasons.map((x) => `${x.code}: ${x.detail}`).join('; ')})` : r.verdict === 'pending' ? ` (${r.missing_os.length ? `waiting for ${r.missing_os.join(', ')}` : r.waiting.join('; ')})` : ''}${r.notes?.length ? ` [ignored: ${r.notes.map((x) => x.code).join(', ')}]` : ''}`;
+  if (verb === 'verify') return `verify: ${r.verdict}${r.reasons.length ? ` (${r.reasons.map((x) => `${x.code}: ${x.detail}`).join('; ')})` : r.verdict === 'pending' ? ` (${r.missing_os.length ? `waiting for ${r.missing_os.join(', ')}` : r.waiting.join('; ')})` : ''}${nonBlockingSummary(r.notes) ? ` [non-blocking: ${nonBlockingSummary(r.notes)}]` : ''}${r.notes?.some((x) => x.code !== 'record-failed-nonblocking') ? ` [ignored: ${r.notes.filter((x) => x.code !== 'record-failed-nonblocking').map((x) => x.code).join(', ')}]` : ''}`;
   if (verb === 'check-manifest') return r.findings.length ? r.findings.join('\n') : 'ci-local manifest ok';
   if (verb === 'run' && r.preflight) return `run --preflight: capable on ${r.os}`;
   if (verb === 'run') return `run: ${r.reuse ? 'reuse ' : ''}${r.outcome}${r.reason ? ` (${r.reason})` : ''} ${r.record}`;

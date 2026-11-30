@@ -14,7 +14,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { KIT_ROOT, tmpdir } from './helpers.mjs';
 
-const DIR = process.env.CI_LOCAL_SRC ? path.join(KIT_ROOT, 'src/profiles/ci-local') : path.join(KIT_ROOT, 'profiles/ci-local/1.7.0');
+const DIR = process.env.CI_LOCAL_SRC ? path.join(KIT_ROOT, 'src/profiles/ci-local') : path.join(KIT_ROOT, 'profiles/ci-local/1.8.0');
 const CI_SRC = path.join(DIR, '.standards/ci-local/ci.mjs');
 const CI_101 = path.join(KIT_ROOT, 'profiles/ci-local/1.0.1/.standards/ci-local/ci.mjs');
 const { VERSION } = await import(pathToFileURL(CI_SRC).href);
@@ -243,13 +243,44 @@ test('any-mode: one passing record from a simulated linux, macos or windows host
   }
 });
 
-test('any-mode: a real red from any host is red; passing records elsewhere do not rescue it', () => {
+const nonblocking = (v) => v.result.notes.filter((x) => x.code === 'record-failed-nonblocking');
+
+test('1.8.0 any-mode: one passing record carries the gate; a failing record from another OS is a non-blocking note (os, reason, failed suites, failed_tests)', () => {
+  const repo = fixture({ man: anyManifest({ suites: [{ id: 'unit', run: ['x'], required: true, os: 'any' }, { id: 'functions-local-test', run: ['x'], required: true, os: 'any' }] }) });
+  const sha = feat(repo);
+  simulate(repo, sha, 'macos');
+  simulate(repo, sha, 'windows', { status: { 'functions-local-test': 'failed' }, outcome: 'fail', reason: 'suite-failed: functions-local-test', suiteExtra: { 'functions-local-test': { failed_tests: [{ id: 'local/src/certs.test.ts::certs > leaf', error: 'Error: x' }], log_tail: 't\n' } } });
+  const v = ci(repo, ['verify', '--sha', sha]);
+  assert.equal(v.code, 0, JSON.stringify(v.result)); assert.equal(v.result.verdict, 'pass'); assert.deepEqual(v.result.reasons, []);
+  const nb = nonblocking(v);
+  assert.equal(nb.length, 1, JSON.stringify(v.result.notes));
+  assert.equal(nb[0].os, 'windows'); assert.equal(nb[0].reason, 'suite-failed: functions-local-test'); assert.deepEqual(nb[0].failed_suites, ['functions-local-test']);
+  assert.deepEqual(nb[0].failed_tests, { 'functions-local-test': ['local/src/certs.test.ts::certs > leaf'] });
+  assert.match(nb[0].detail, /^windows: suite-failed: functions-local-test/);
+  assert.deepEqual(v.result.records.map((x) => [x.os, x.outcome]).sort(), [['macos', 'pass'], ['windows', 'fail']]);
+  const s = ci(repo, ['status', '--sha', sha, '--repo', 'o/r', '--dry-run']).result;
+  assert.equal(s.verdict, 'pass'); assert.equal(s.request.body.state, 'success');
+  assert.equal(s.request.body.description, 'pass (windows failed: functions-local-test)');
+  const human = spawnSync(process.execPath, [path.join(repo, '.standards/ci-local/ci.mjs'), 'verify', '--sha', sha], { cwd: repo, encoding: 'utf8' });
+  assert.equal(human.status, 0); assert.match(human.stdout, /verify: pass \[non-blocking: windows failed: functions-local-test\]/);
+
+  // a failed record with no failed suite (setup) is non-blocking too; the description falls back to its reason
+  const repo2 = fixture({ man: anyManifest() }); const sha2 = feat(repo2);
+  simulate(repo2, sha2, 'linux', { outcome: 'fail', reason: 'setup-failed: x' });
+  simulate(repo2, sha2, 'macos');
+  const v2 = ci(repo2, ['verify', '--sha', sha2]);
+  assert.equal(v2.code, 0, JSON.stringify(v2.result)); assert.deepEqual(nonblocking(v2).map((x) => [x.os, x.failed_suites]), [['linux', []]]);
+  assert.equal(nonblocking(v2)[0].failed_tests, undefined);
+  assert.equal(ci(repo2, ['status', '--sha', sha2, '--repo', 'o/r', '--dry-run']).result.request.body.description, 'pass (linux failed: setup-failed: x)');
+});
+
+test('1.8.0 any-mode: when every usable record fails the tree is red as before (record-failed + suite-failed, no non-blocking notes)', () => {
   let repo = fixture({ man: anyManifest() });
   let sha = feat(repo);
-  simulate(repo, sha, 'linux', { signer: 'dim@lin1' });
-  simulate(repo, sha, 'macos', { signer: 'dim@mac1', status: { unit: 'failed' }, outcome: 'fail', reason: 'suite-failed: unit' });
+  simulate(repo, sha, 'linux', { status: { unit: 'failed' }, outcome: 'fail', reason: 'suite-failed: unit' });
+  simulate(repo, sha, 'macos', { status: { unit: 'failed' }, outcome: 'fail', reason: 'suite-failed: unit' });
   let v = ci(repo, ['verify', '--sha', sha]);
-  assert.equal(v.code, 1); assert.deepEqual(reasons(v).sort(), ['record-failed', 'suite-failed']); assert.match(JSON.stringify(v.result.reasons), /unit failed on macos/);
+  assert.equal(v.code, 1); assert.deepEqual([...new Set(reasons(v))].sort(), ['record-failed', 'suite-failed']); assert.deepEqual(nonblocking(v), []);
   assert.equal(ci(repo, ['status', '--sha', sha, '--repo', 'o/r', '--dry-run']).result.request.body.state, 'failure');
 
   // a record outcome of fail with every required suite green (e.g. a failed setup or optional suite) is still a failure
@@ -259,15 +290,55 @@ test('any-mode: a real red from any host is red; passing records elsewhere do no
   assert.equal(v.code, 1); assert.deepEqual(reasons(v), ['record-failed']);
 });
 
-test('a failing record for the tree and OS is never out-voted: a later pass by the same host (replacing its file) cannot clear it', () => {
+test('1.8.0 any-mode: required-suite checks read the passing records only, and their abuse checks still apply', () => {
+  // the passing record claims skipped:os for an os-any suite: abuse, even though the failing record ran it
+  let repo = fixture({ man: anyManifest() }); let sha = feat(repo);
+  simulate(repo, sha, 'linux', { status: { unit: 'skipped:os' } });
+  simulate(repo, sha, 'macos', { status: { unit: 'failed' }, outcome: 'fail', reason: 'suite-failed: unit' });
+  let v = ci(repo, ['verify', '--sha', sha]);
+  assert.equal(v.code, 1, JSON.stringify(v.result)); assert.deepEqual(reasons(v), ['skipped-os-abuse']);
+
+  // a passing record that skipped a suite by path the diff selects is still skipped-path-abuse
+  repo = fixture({ man: anyManifest() }); sha = feat(repo);
+  simulate(repo, sha, 'linux', { status: { unit: 'skipped:path' } });
+  simulate(repo, sha, 'windows', { status: { unit: 'failed' }, outcome: 'fail', reason: 'suite-failed: unit' });
+  v = ci(repo, ['verify', '--sha', sha]);
+  assert.equal(v.code, 1); assert.deepEqual(reasons(v), ['skipped-path-abuse']);
+
+  // an OS-bound suite that only its OS can run, failed there, and was skipped:os on the passing record: still red
+  const man = anyManifest({ suites: [{ id: 'unit', run: ['x'], required: true, os: 'any' }, { id: 'native', run: ['x'], required: true, os: 'windows' }] });
+  repo = fixture({ man }); sha = feat(repo);
+  simulate(repo, sha, 'linux');
+  simulate(repo, sha, 'windows', { status: { native: 'failed' }, outcome: 'fail', reason: 'suite-failed: native' });
+  v = ci(repo, ['verify', '--sha', sha]);
+  assert.equal(v.code, 1, JSON.stringify(v.result)); assert.deepEqual(reasons(v), ['suite-failed']); assert.match(v.result.reasons[0].detail, /native failed on windows/);
+  // ... and with no windows record at all it is pending, as before
+  repo = fixture({ man }); sha = feat(repo);
+  simulate(repo, sha, 'linux');
+  v = ci(repo, ['verify', '--sha', sha]);
+  assert.equal(v.code, 2); assert.deepEqual(v.result.waiting, ['native: needs a windows host']);
+});
+
+test('1.8.0 same OS: in any-mode a replaced red is non-blocking once a record passes; in all-of mode it is never out-voted', () => {
   let repo = fixture({ man: anyManifest() });
   let sha = feat(repo);
   simulate(repo, sha, 'linux', { signer: 'dim@lin1', status: { unit: 'failed' }, outcome: 'fail', reason: 'suite-failed: unit' });
   simulate(repo, sha, 'linux', { signer: 'dim@lin1' }); // same file name: the red is only in the ref history now
   let v = ci(repo, ['verify', '--sha', sha]);
+  assert.equal(v.code, 0, JSON.stringify(v.result));
+  assert.deepEqual(nonblocking(v).map((x) => [x.os, x.replaced]), [['linux', true]]);
+  assert.match(nonblocking(v)[0].detail, /replaced by a later record/);
+  assert.equal(ci(repo, ['status', '--sha', sha, '--repo', 'o/r', '--dry-run']).result.request.body.description, 'pass (linux failed: unit)');
+
+  // all-of mode keeps 1.3.0: the replaced red still fails the tree
+  repo = fixture({ man: manifest({ os_required: ['linux'] }) }); sha = feat(repo);
+  simulate(repo, sha, 'linux', { signer: 'dim@lin1', status: { unit: 'failed' }, outcome: 'fail', reason: 'suite-failed: unit' });
+  simulate(repo, sha, 'linux', { signer: 'dim@lin1' });
+  v = ci(repo, ['verify', '--sha', sha]);
   assert.equal(v.code, 1, JSON.stringify(v.result));
   assert.ok(reasons(v).includes('record-failed'), reasons(v).join());
   assert.match(JSON.stringify(v.result.reasons), /replaced by a later record/);
+  assert.deepEqual(nonblocking(v), []);
   assert.equal(ci(repo, ['status', '--sha', sha, '--repo', 'o/r', '--dry-run']).result.request.body.state, 'failure');
 
   // a new tree (the fix) starts clean: no inherited red
@@ -275,7 +346,8 @@ test('a failing record for the tree and OS is never out-voted: a later pass by t
   simulate(repo, sha, 'linux', { signer: 'dim@lin1', outcome: 'fail', reason: 'suite-failed: unit', status: { unit: 'failed' } });
   const sha2 = branch(repo, 'feat2', { 'c.txt': 'c\n' });
   simulate(repo, sha2, 'linux', { signer: 'dim@lin1' });
-  assert.equal(ci(repo, ['verify', '--sha', sha2]).code, 0);
+  v = ci(repo, ['verify', '--sha', sha2]);
+  assert.equal(v.code, 0); assert.deepEqual(nonblocking(v), []);
 });
 
 test('all-of mode on simulated hosts: every listed OS needs a record; one missing is pending; a red on any is red; others are ignored', () => {
