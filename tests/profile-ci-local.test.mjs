@@ -14,7 +14,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { KIT_ROOT, tmpdir } from './helpers.mjs';
 
-const DIR = process.env.CI_LOCAL_SRC ? path.join(KIT_ROOT, 'src/profiles/ci-local') : path.join(KIT_ROOT, 'profiles/ci-local/1.6.0');
+const DIR = process.env.CI_LOCAL_SRC ? path.join(KIT_ROOT, 'src/profiles/ci-local') : path.join(KIT_ROOT, 'profiles/ci-local/1.7.0');
 const CI_SRC = path.join(DIR, '.standards/ci-local/ci.mjs');
 const CI_101 = path.join(KIT_ROOT, 'profiles/ci-local/1.0.1/.standards/ci-local/ci.mjs');
 const { VERSION } = await import(pathToFileURL(CI_SRC).href);
@@ -75,11 +75,11 @@ function publish(repo, sha, { key = KEY, out, signer } = {}) {
   return { rec: file, run: r };
 }
 // A record for a host OS we are not running on: built from the manifest, signed with the fixture key, put on the ref.
-function simulate(repo, sha, osName, { signer = { linux: 'dim@lin1', macos: 'dim@mac1', windows: 'dim@win2' }[osName], status = {}, outcome = 'pass', reason = null, probes, key = KEY, version = VERSION } = {}) {
+function simulate(repo, sha, osName, { signer = { linux: 'dim@lin1', macos: 'dim@mac1', windows: 'dim@win2' }[osName], status = {}, outcome = 'pass', reason = null, probes, key = KEY, version = VERSION, suiteExtra = {} } = {}) {
   const tree = treeOf(repo, sha);
   const man = JSON.parse(g(repo, 'show', `${sha}:ci/suites.json`));
   const toolchain = { os: osName, arch: 'x64', probes: probes ?? { node: process.versions.node } };
-  const suites = man.suites.map((s) => ({ id: s.id, required: s.required, status: status[s.id] ?? ((s.os ?? 'any') !== 'any' && s.os !== osName ? 'skipped:os' : 'passed'), duration_s: 0.1, log_sha256: null }));
+  const suites = man.suites.map((s) => ({ id: s.id, required: s.required, status: status[s.id] ?? ((s.os ?? 'any') !== 'any' && s.os !== osName ? 'skipped:os' : 'passed'), duration_s: 0.1, log_sha256: null, ...(suiteExtra[s.id] ?? {}) }));
   const record = { schema: 'ci-record/1', key: crypto.createHash('sha256').update(JSON.stringify({ tree, toolchain, ci_local_version: version })).digest('hex'), tree, commit: sha, base: null, ci_local_version: version, toolchain, manifest_sha256: 'x', os: osName, host: 'sim', signer, created: '2026-11-14T12:00:00Z', outcome, reason, suites };
   const f = path.join(ROOT, `sim${++n}`, rec(osName, signer.split('@')[1]));
   fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -725,4 +725,128 @@ test('init: refuses an existing manifest without --force, unknown/missing stack 
   assert.equal(bad.status, 1); assert.match(bad.stdout, /cfg\.txt:2: github-token/); assert.ok(!bad.stdout.includes(tok));
   fs.writeFileSync(path.join(repo, 'cfg.txt'), `token = ${tok} # secret-scan:allow\n`);
   assert.equal(scan().status, 0);
+});
+
+// ---- 1.7.0: failing / flaky test ids + a redacted log tail in the record ----
+const CI_160 = path.join(KIT_ROOT, 'profiles/ci-local/1.6.0/.standards/ci-local/ci.mjs');
+const TOKEN = `ghp_${'a1B2c3D4e5'.repeat(4)}`;
+const JUNIT = (cwd) => `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="vitest tests" tests="3" failures="2">
+  <testsuite name="src\\a.test.ts" tests="2" failures="1">
+    <testcase classname="src\\a.test.ts" name="group &gt; adds" time="0.01">
+      <failure message="expected 1 to be 2 // Object.is equality" type="AssertionError">AssertionError: expected 1 to be 2
+    at src/a.test.ts:3:9</failure>
+    </testcase>
+    <testcase classname="src\\a.test.ts" name="group &gt; ok" time="0.01"/>
+  </testsuite>
+  <testsuite name="b" tests="1" errors="1">
+    <testcase classname="${cwd}/src/b.test.ts" name="loads" time="0.01"><error message="TypeError: x is undefined (token ${TOKEN})"/></testcase>
+    <testcase classname="src/b.test.ts" name="skipped one"><skipped/></testcase>
+  </testsuite>
+</testsuites>`;
+// A Playwright JSON report: one spec per entry {title path, status, results}.
+const pwReport = (rootDir, specs) => JSON.stringify({ config: { rootDir }, errors: [], stats: {}, suites: [{ title: 'smoke.spec.ts', file: 'smoke.spec.ts', specs: [], suites: [{ title: 'viewer', file: 'smoke.spec.ts', specs: specs.map(([title, status, results]) => ({ title, file: 'smoke.spec.ts', tests: [{ projectName: 'chromium', status, results: results.map((s) => (s === 'failed' ? { status: s, error: { message: `\u001b[31mError: ${title} broke\u001b[39m\n\n  at smoke.spec.ts:9` } } : { status: s })) }] })) }] }] });
+const reporterScript = (body) => `import fs from 'node:fs'; import path from 'node:path';
+const dir = process.env.CI_LOCAL_REPORTS; const cwd = process.cwd().replace(/\\\\/g, '/');
+${body}`;
+
+test('1.7.0 a failing suite records failed_tests from the JUnit report in $CI_LOCAL_REPORTS (file::title, one error line) and a redacted 80-line log_tail', () => {
+  const repo = fixture({ man: anyManifest({ suites: [{ id: 'unit', run: ['node t/junit.mjs'], required: true, os: 'any' }, { id: 'lint', run: [node('process.exit(0)')], required: true, os: 'any' }] }) });
+  const sha = branch(repo, 'feat', { 't/junit.mjs': reporterScript(`
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(path.join(dir, 'vitest.xml'), ${JSON.stringify(JUNIT('@CWD@'))}.replace('@CWD@', cwd));
+for (let i = 0; i < 200; i++) console.log('line ' + i);
+console.log('Authorization: Bearer abc.def.ghi');
+console.log('pushing with ${TOKEN}');
+console.log('LAST LINE');
+process.exit(1);`) });
+  const o = path.join(ROOT, `o${++n}`);
+  const r = ci(repo, ['run', '--checkout', '--sha', sha, '--out', o]);
+  assert.equal(r.code, 1, JSON.stringify(r));
+  const recd = JSON.parse(fs.readFileSync(r.result.record, 'utf8'));
+  assert.equal(recd.schema, 'ci-record/1'); // schema unchanged: the new fields are optional
+  const unit = recd.suites.find((s) => s.id === 'unit');
+  assert.equal(unit.status, 'failed');
+  assert.deepEqual(unit.failed_tests, [
+    { id: 'src/a.test.ts::group > adds', error: 'AssertionError: expected 1 to be 2' }, // the body's first line wins over message=
+    { id: 'src/b.test.ts::loads', error: 'TypeError: x is undefined (token [redacted:github-token])' },
+  ]);
+  assert.equal(unit.flaky_tests, undefined);
+  const tail = unit.log_tail.split('\n');
+  assert.ok(tail.length <= 80, `${tail.length} lines`);
+  assert.ok(tail.includes('LAST LINE'), unit.log_tail);
+  assert.ok(!unit.log_tail.includes(TOKEN) && !unit.log_tail.includes('abc.def.ghi'), unit.log_tail);
+  assert.match(unit.log_tail, /\[redacted:github-token\]/);
+  // a passing suite carries none of the new fields
+  const lint = recd.suites.find((s) => s.id === 'lint');
+  assert.deepEqual(Object.keys(lint).sort(), ['duration_s', 'id', 'log_sha256', 'required', 'status']);
+  // verify names the failing test ids per record, so another host can triage without the log
+  ci(repo, ['sign', r.result.record, '--key', KEY]); ci(repo, ['publish', r.result.record, '--no-push']);
+  const v = ci(repo, ['verify', '--sha', sha]);
+  assert.equal(v.code, 1);
+  assert.deepEqual(v.result.records[0].failed_tests, { unit: ['src/a.test.ts::group > adds', 'src/b.test.ts::loads'] });
+});
+
+test('1.7.0 a suite that passed on the retry records flaky_tests (failed in attempt 1, plus Playwright in-run flakies) and the first attempt\'s log tail', () => {
+  const flag = path.join(ROOT, `pwflag${++n}`).replace(/\\/g, '/');
+  const repo = fixture({ man: anyManifest({ suites: [{ id: 'e2e', run: ['node t/pw.mjs'], required: true, os: 'any' }] }) });
+  const sha = branch(repo, 'feat', { 't/pw.mjs': reporterScript(`
+const first = !fs.existsSync('${flag}');
+fs.writeFileSync('${flag}', 'x');
+const report = (specs) => fs.writeFileSync(path.join(dir, 'pw.json'), JSON.stringify(specs));
+if (first) { report(${pwReport('@ROOT@', [['opens sample', 'unexpected', ['failed']], ['exports pdf', 'expected', ['passed']]])}); console.log('attempt one failed'); process.exit(1); }
+report(${pwReport('@ROOT@', [['opens sample', 'expected', ['passed']], ['exports pdf', 'flaky', ['failed', 'passed']]])});
+console.log('attempt two ok');`).replaceAll('"@ROOT@"', 'cwd + "/apps/web/e2e"') });
+  const r = ci(repo, ['run', '--checkout', '--sha', sha, '--out', path.join(ROOT, `o${++n}`)]);
+  assert.equal(r.code, 0, JSON.stringify(r));
+  const s = JSON.parse(fs.readFileSync(r.result.record, 'utf8')).suites[0];
+  assert.equal(s.status, 'flaky');
+  assert.deepEqual(s.flaky_tests, [
+    { id: 'apps/web/e2e/smoke.spec.ts::viewer > opens sample', project: 'chromium', error: 'Error: opens sample broke' },
+    { id: 'apps/web/e2e/smoke.spec.ts::viewer > exports pdf', project: 'chromium', error: 'Error: exports pdf broke' },
+  ]);
+  assert.equal(s.failed_tests, undefined);
+  assert.match(s.log_tail, /attempt one failed/);
+  assert.doesNotMatch(s.log_tail, /attempt two ok/);
+});
+
+test('1.7.0 no report: a failing suite falls back to the log tail only; Vitest JSON reports are read too', () => {
+  const repo = fixture({ man: anyManifest({ suites: [{ id: 'unit', run: [node("console.log('boom');process.exit(1)")], required: true, os: 'any' }, { id: 'vt', run: ['node t/vt.mjs'], required: true, os: 'any' }] }) });
+  const sha = branch(repo, 'feat', { 't/vt.mjs': reporterScript(`
+fs.writeFileSync(path.join(dir, 'vitest-1.json'), JSON.stringify({ numFailedTests: 1, testResults: [{ name: cwd + '/apps/web/src/x.test.ts', assertionResults: [
+  { ancestorTitles: ['x', 'y'], title: 'works', fullName: 'x y works', status: 'failed', failureMessages: ['\\nAssertionError: expected true to be false\\n    at x.test.ts:1'] },
+  { ancestorTitles: [], title: 'fine', status: 'passed', failureMessages: [] }] }] }));
+process.exit(1);`) });
+  const r = ci(repo, ['run', '--checkout', '--sha', sha, '--out', path.join(ROOT, `o${++n}`)]);
+  const [unit, vt] = JSON.parse(fs.readFileSync(r.result.record, 'utf8')).suites;
+  assert.equal(unit.status, 'failed'); assert.equal(unit.failed_tests, undefined); assert.match(unit.log_tail, /boom/);
+  assert.deepEqual(vt.failed_tests, [{ id: 'apps/web/src/x.test.ts::x > y > works', error: 'AssertionError: expected true to be false' }]);
+});
+
+test('1.7.0 collectTests caps each list at 50 (count of the rest in *_omitted); redact covers every secret-scan rule', async () => {
+  const mod = await import(pathToFileURL(CI_SRC).href);
+  const dir = tmpdir('ci-rep-');
+  const cases = Array.from({ length: 60 }, (_, i) => `<testcase classname="t.py" name="case ${i}"><failure message="${'x'.repeat(500)}"/></testcase>`).join('');
+  fs.writeFileSync(path.join(dir, 'r.xml'), `<testsuites><testsuite name="t">${cases}</testsuite></testsuites>`);
+  const got = mod.collectTests([dir], dir);
+  assert.equal(got.failed.length, 60);
+  const s = mod.testFields({ status: 'failed', first: got, last: got, log: 'x\n' });
+  assert.equal(s.failed_tests.length, 50); assert.equal(s.failed_tests_omitted, 10);
+  assert.ok(s.failed_tests.every((t) => t.error.length <= 200));
+  assert.equal(s.failed_tests[0].id, 't.py::case 0');
+  // every rule id the shipped secret-scan template knows is also redacted from records
+  const scan = fs.readFileSync(path.join(DIR, '.standards/ci-local/templates/secret-scan.mjs'), 'utf8');
+  const ids = [...scan.matchAll(/\['([a-z0-9-]+)', \//g)].map((m) => m[1]);
+  assert.ok(ids.length >= 7);
+  for (const id of ids) assert.ok(mod.REDACT_RULES.some(([rid]) => rid === id), `missing ${id}`);
+  assert.equal(mod.redact(`k=${TOKEN} AKIAABCDEFGHIJKLMNOP`), 'k=[redacted:github-token] [redacted:aws-access-key]');
+  assert.equal(mod.redact('password: hunter2 ok'), 'password: [redacted] ok');
+});
+
+test('1.7.0 compat: a record carrying the new optional fields still verifies with a released 1.6.0 verifier (extra fields are ignored)', () => {
+  const repo = fixture({ man: anyManifest(), ciSrc: CI_160 });
+  const sha = feat(repo);
+  simulate(repo, sha, 'linux', { version: '1.6.0', status: { unit: 'flaky' }, suiteExtra: { unit: { flaky_tests: [{ id: 'a.test.ts::x', error: 'Error: y' }], log_tail: 'tail\n' } } });
+  const v = ci(repo, ['verify', '--sha', sha]);
+  assert.equal(v.code, 0, JSON.stringify(v)); assert.equal(v.result.verdict, 'pass');
 });

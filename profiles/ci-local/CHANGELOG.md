@@ -5,6 +5,29 @@ Builder-side CI (spec `_design-ci/spec-builder-side-ci.v3.md`, slice S0a): the v
 `publish`; `verify` / `status` are the mechanical gate. The gate in the follower's own CI only lints the manifest
 and allowed signers (`check-manifest`); no tests run on GitHub.
 
+## 1.7.0
+
+Failing and flaky test ids in records (pmt test rework, owner decision 4, 2026-11-29), so a red on one host can be triaged
+from another. `VERSION` is 1.7.0, so a tree that re-syncs re-runs once (`ci-version-mismatch`). Minor: no follower code
+can newly fail; the record schema stays `ci-record/1` and every new field is optional (a 1.6.0 verifier accepts a record
+that carries them; test `1.7.0 compat`).
+
+- `run` gives every suite attempt a fresh report dir in `CI_LOCAL_REPORTS` (`<out>/reports/<suite>/<attempt>`), plus
+  `CI_LOCAL_SUITE` and `CI_LOCAL_ATTEMPT`. Runners may write JUnit XML (`*.xml`), a Vitest JSON report or a Playwright
+  JSON report (`*.json`) there; use a unique file name per command.
+- A `failed` suite records `failed_tests` (last attempt), `flaky_tests` (failed on attempt 1, passed on attempt 2, plus
+  Playwright in-run flakies) and `log_tail`. A `flaky` suite records `flaky_tests` and the FIRST attempt's `log_tail`. A
+  `passed` suite records only `flaky_tests`, when its runner retried a test itself. Nothing is added to a clean pass.
+- Entries are `{id: "<file>::<title path joined by ' > '>", project?, error}`: the file repo-relative with `/` (an
+  absolute path under the checkout is made relative; Playwright JSON is joined with `config.rootDir`), `error` the first
+  line, ANSI stripped, max 200 chars. At most 50 per list; the rest is counted in `failed_tests_omitted` /
+  `flaky_tests_omitted`.
+- `log_tail`: the last 80 lines (max 500 chars each). Redacted with the secret-scan template's rules (a test keeps the two
+  in step) plus `Bearer`/`Basic`/`token <value>` and `password|secret|token|api_key|...=<value>`.
+- No report, or an unreadable one: `log_tail` only. Collecting never changes a suite's status or the outcome.
+- `verify --json` lists the ids per record: `records[].failed_tests` / `flaky_tests` (`{<suite>: ["<id> [<project>]"]}`).
+- Known: the 1.0.1 compat test fails on macOS (released 1.0.1 code; unchanged, as on main).
+
 ## 1.6.0
 
 `status` reads no reviews (spec `_design-ci/spec-ci-simple.v2.md`, owner go 2026-11-20). `VERSION` is 1.6.0, so a tree
