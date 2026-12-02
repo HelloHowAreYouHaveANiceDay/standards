@@ -3,9 +3,16 @@
 The baseline rule every repo the factory works on carries outside `sandbox` (factory spec section 9): the code host
 gates, the factory only reads. Two halves:
 
-- `CODEOWNERS.block`: the sensitive-paths block. Every line must sit in the repo's CODEOWNERS (any of
-  `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`), owned as written. A repo may add its own lines (e.g.
-  `firebase.json`, `/functions/`); a later line that re-assigns a block pattern to someone else breaks the block.
+- `CODEOWNERS.block`: the minimal human-approval block (libo, 2026-12-02: "Codeowner protected paths should be
+  minimal and be just the essential human approval scopes"): gate integrity (`/.github/CODEOWNERS`,
+  `/.github/workflows/`, `/ci/`, `/.standards/`, `*secret*`, `auth/`) and domain/DNS (`wrangler.toml`). Every line
+  must sit in the repo's CODEOWNERS (any of `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`), owned as written;
+  a later line that re-assigns a block pattern to someone else breaks the block.
+- Repo-local lines: a repo adds ONLY its own essential scopes below the block: price config and price tests,
+  telemetry/privacy files (`analytics.plan.json`, consent code, the privacy page), hosting/domain config
+  (`firebase.json`), access rules (`firestore.rules`, `storage.rules`), and lint/gate config that defines what the
+  green check enforces. Claims on paid/affiliate pages are held by the factory loop's Needs Human label, not by
+  CODEOWNERS. Every other path merges on green without a human.
 - `settings.json`: the repo settings the factory relies on (auto-merge, head-branch cleanup). Set with
   `gh api -X PATCH repos/<o>/<r> -F allow_auto_merge=true -F delete_branch_on_merge=true`.
 - `ruleset.json`: the GitHub ruleset `sensitive-paths-gate` on the default branch. An existing ruleset is tightened to
@@ -25,7 +32,7 @@ Gates:
 | 2 | CODEOWNERS carries every `CODEOWNERS.block` line, and a `pull_request` rule requires code-owner review |
 | 3 | Every `pull_request` rule dismisses stale approvals on a new push (and classic protection, if it has reviews) |
 | 4 | Up-to-date branches are not required (`strict_required_status_checks_policy` false; classic `strict` false) |
-| 5 | Every `--required` context is a required status check (ruleset or classic); `/.github/` is CODEOWNERS-gated |
+| 5 | Every `--required` context is a required status check (ruleset or classic); `/.github/workflows/` is CODEOWNERS-gated |
 | 6 | The factory account's permission on the repo is not admin |
 | 7 | Repo settings match `settings.json`: `allow_auto_merge` true (GitHub auto-merge available) and `delete_branch_on_merge` true |
 

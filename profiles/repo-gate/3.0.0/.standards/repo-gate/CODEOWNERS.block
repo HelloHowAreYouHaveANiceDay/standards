@@ -1,0 +1,16 @@
+# repo-gate baseline block (HelloHowAreYouHaveANiceDay/standards). Keep every line below.
+# Policy (libo, 2026-12-02): "Codeowner protected paths should be minimal and be just the essential human approval
+# scopes." Everything else merges on green (builder-ci + the sensitive-paths-gate ruleset, 0 approvals). Owned here:
+#   gate integrity, so green still means something: CODEOWNERS, workflows, ci/, .standards/, secrets, auth;
+#   domain/DNS: wrangler.toml (routes, custom domains).
+# Repo-local lines below the block add the repo's own essential scopes: price config and price tests,
+# telemetry/privacy files (analytics.plan.json, consent code, the privacy page), hosting/domain config
+# (firebase.json), access rules (firestore.rules, storage.rules). Claims on paid/affiliate pages are held by the
+# factory loop's Needs Human label, not by CODEOWNERS.
+/.github/CODEOWNERS   @HelloHowAreYouHaveANiceDay
+/.github/workflows/   @HelloHowAreYouHaveANiceDay
+/ci/                  @HelloHowAreYouHaveANiceDay
+/.standards/          @HelloHowAreYouHaveANiceDay
+wrangler.toml         @HelloHowAreYouHaveANiceDay
+auth/                 @HelloHowAreYouHaveANiceDay
+*secret*              @HelloHowAreYouHaveANiceDay

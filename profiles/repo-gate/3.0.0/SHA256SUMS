@@ -1,0 +1,6 @@
+a0e2a30d375a1f6b7f3ef515c244cf58c67400fe6bfde292bd74b3934e99f3d9  .standards/repo-gate/CODEOWNERS.block
+d7a171d0937dbc4b1384c02ee9391ca58102d5a65f529d21d4f608d12d781394  .standards/repo-gate/RULES.md
+d458d05ae91b3a3f39fb8f6ded07243c0317068af86969e8c86f77ae949213fe  .standards/repo-gate/check.json
+0a1b00d69d9ec4088d613a40da78704d5cc0e2b701878658583aaea85a2fc642  .standards/repo-gate/gate.mjs
+f35d80e8ff217cba569681f93d58c1db9d0f37b0080267fcb6fe5acaddc535df  .standards/repo-gate/ruleset.json
+f518d876d79576c9d26c3a24739882eaf95dacd34dac4fa4dc09d5a227b046bc  .standards/repo-gate/settings.json
