@@ -1,0 +1,1 @@
+record.macos.mac1.json: pass signer=hermes@mac1 host=Mac.tail8088ee.ts.net created=2026-12-02T19:30:26Z
