@@ -75,12 +75,12 @@ export function evaluate(f, opts = {}) {
     if (r.parameters && r.parameters.strict_required_status_checks_policy) fail(4, `ruleset ${r.ruleset_id}: requires up-to-date branches`);
   }
   if (c && c.required_status_checks && c.required_status_checks.strict) fail(4, 'classic branch protection requires up-to-date branches');
-  // 5. required checks are required; workflows sit under the CODEOWNERS-gated .github/
+  // 5. required checks are required; workflows sit under the CODEOWNERS-gated .github/workflows/
   const have = new Set();
   for (const r of of('required_status_checks')) for (const x of (r.parameters && r.parameters.required_status_checks) || []) have.add(x.context);
   if (c && c.required_status_checks) for (const x of c.required_status_checks.contexts || []) have.add(x);
   for (const ctx of opts.required || []) if (!have.has(ctx)) fail(5, `check \`${ctx}\` is not required`);
-  if (f.codeowners != null && miss.includes('/.github/')) fail(5, '.github/ is not CODEOWNERS-gated');
+  if (f.codeowners != null && miss.includes('/.github/workflows/')) fail(5, '.github/workflows/ is not CODEOWNERS-gated');
   // 6. the factory account is not an admin
   if (f.factory && f.factory.role_name === undefined) fail(6, `permission of ${f.factory.login} unreadable`);
   else if (f.factory && f.factory.role_name === 'admin') fail(6, `${f.factory.login} is an admin`);
