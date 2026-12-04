@@ -1,0 +1,1 @@
+record.windows.win1.json: fail signer=hermes@win1 host=DESKTOP-E3QEBQB created=2026-12-04T18:32:59Z
