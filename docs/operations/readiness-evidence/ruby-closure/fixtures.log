@@ -1,0 +1,300 @@
+ok   base: sync init base@1.0.0
+ok   base: check.mjs passes on the clean fixture
+ok   go-base: sync init base@1.0.0 go-base@1.0.0
+ok   go-base: check.mjs passes on the clean fixture
+ok   go-base: a new unchecked error fails golangci (ratchet vs origin/main) naming bad.go:6
+ok   go-base: the same finding in a second checkout at another path still fails, naming bad.go:6
+ok   go-base: an unformatted file fails gofmt naming fmt.go
+ok   go-strict: sync init base@1.0.0 go-strict@1.0.0
+ok   go-strict: check.mjs passes on the clean fixture
+ok   go-strict: a new unchecked error fails golangci (ratchet vs origin/main) naming bad.go:6
+ok   go-strict: the same finding in a second checkout at another path still fails, naming bad.go:6
+ok   go-strict: an unformatted file fails gofmt naming fmt.go
+ok   go-strict-overlay: sync init base@1.0.0 go-strict@1.0.0
+ok   go-strict-overlay: check.mjs passes on the clean fixture
+ok   go-strict-overlay: a new unchecked error fails golangci (ratchet vs origin/main) naming bad.go:6
+ok   go-strict-overlay: the same finding in a second checkout at another path still fails, naming bad.go:6
+ok   go-strict-overlay: an unformatted file fails gofmt naming fmt.go
+ok   vue-ts: sync init base@1.0.0 vue-ts@1.0.0
+ok   vue-ts: npm install (pinned tools)
+ok   vue-ts: check.mjs passes on the clean fixture
+ok   vue-ts: a floating promise fails eslint (type-aware) naming src/save.ts
+ok   vue-ts: a type error fails vue-tsc --build naming src/bad.ts
+ok   vue-ts: an unformatted file fails prettier --check naming src/ugly.ts
+ok   vue-ts: a drifted pin fails the pins step
+ok   vue-ts: an unused / reasonless eslint-disable fails
+ok   vue-ts: check.mjs passes again after the injections are removed
+ok   firebase-web: sync init base@1.0.0 firebase-web@1.0.0
+ok   firebase-web: check.mjs passes on the clean fixture
+ok   firebase-web: an open rule fails naming firestore.rules line 5
+ok   firebase-web: a reasoned public marker passes
+ok   firebase-web: a rules file no test loads fails
+ok   firebase-web: a global firebase-tools install fails naming ci.yml:4
+ok   firebase-web: a committed service-account key fails
+ok   firebase-web: check.mjs passes again after the injections are removed
+ok   analytics-web: sync init base@1.0.0 analytics-web@1.0.1
+ok   analytics-web: check.mjs passes on the clean fixture
+ok   analytics-web: analytics-web: a missing analytics.plan.json fails A1
+ok   analytics-web: analytics-web: an event name not in the plan warns A3 naming the file
+ok   analytics-web: analytics-web: a computed tool_load_${x} name warns A3
+ok   analytics-web: analytics-web: an {address} param warns A4
+ok   analytics-web: analytics-web: a {zip} param warns A4
+ok   analytics-web: analytics-web: a {latitude} param warns A4
+ok   analytics-web: analytics-web: target_state/target_relation/target_distance are allowed (exact-key match)
+ok   analytics-web: analytics-web: a second gtag config warns A2
+ok   analytics-web: analytics-web: a raw config without a host gate warns A5
+ok   analytics-web: analytics-web: utm_medium=Social warns A8
+ok   astro-ts: sync init base@1.0.0 astro-ts@1.0.0
+ok   astro-ts: npm install (pinned tools + astro)
+ok   astro-ts: check.mjs passes on the clean fixture
+ok   astro-ts: a floating promise fails eslint (type-aware) naming src/lib/save.ts
+ok   astro-ts: a type error in .astro frontmatter fails astro check naming src/pages/typed.astro
+ok   astro-ts: an <img> without alt fails the a11y rules naming src/pages/img.astro
+ok   astro-ts: an unformatted .astro fails prettier --check naming src/pages/ugly.astro
+ok   astro-ts: an unused / reasonless eslint-disable fails naming src/lib/dis.ts
+ok   astro-ts: a drifted pin fails the pins step
+ok   astro-ts: check.mjs passes again after the injections are removed
+ok   c-base: sync init base@1.0.0 c-base@1.0.0
+ok   c-base: check.mjs passes on the clean fixture
+ok   c-base: an unformatted C file fails clang-format naming src/bad.c:1
+ok   c-base: an unformatted C++ file fails clang-format naming src/bad.cpp:1
+ok   c-base: a reasonless `clang-format off` fails naming src/off.c:2
+ok   c-base: a `clang-format off` never switched on fails naming src/never.c:2
+ok   c-base: a reasoned `clang-format off` ... `on` block passes
+ok   c-base: a CRLF file fails clang-format (LineEnding: LF) naming src/crlf.c
+ok   c-base: check.mjs passes again after the injections are removed
+ok   ci-base: sync init base@1.0.0 ci-base@2.0.0
+ok   ci-base: check.mjs passes on the clean fixture
+ok   ci-base: a PR workflow without concurrency fails C1 at inj.yml:2
+ok   ci-base: a concurrency group without github.workflow fails C1 at inj.yml:9
+ok   ci-base: cancel-in-progress: true on a workflow that also runs on main fails C1 at inj.yml:9
+ok   ci-base: a job without timeout-minutes fails C2 at inj.yml:13
+ok   ci-base: timeout-minutes above 60 fails C2 at inj.yml:29
+ok   ci-base: a CI workflow without ci-ok fails G1 at inj.yml:12
+ok   ci-base: ci-ok that does not need every PR job fails G1 at inj.yml:71
+ok   ci-base: ci-ok without if: always() fails G1 at inj.yml:71
+ok   ci-base: a workflow-level paths filter on the pull_request of a ci-ok workflow fails G1 at inj.yml:7
+ok   ci-base: a Playwright step in a job that runs on push to main fails G2 at inj.yml:25
+ok   ci-base: a Firebase emulator step on push to main fails G2 at inj.yml:32
+ok   ci-base: a main job that needs a PR-only job without the failure check fails G6 at inj.yml:59
+ok   ci-base: a main job that needs a PR-only job through a chain fails G6 at inj.yml:49
+ok   ci-base: a vars.* runs-on without a literal fallback fails L1 at inj.yml:14
+ok   ci-base: a runs-on fallback that is not JSON fails L1 at inj.yml:14
+ok   ci-base: a main job off the declared deploy lane fails L1 at inj.yml:51
+ok   ci-base: a deploy job without a live-verify step fails D2 at inj.yml:57
+ok   ci-base: continue-on-error on the deploy step with no live-verify step fails D2 at inj.yml:68
+ok   ci-base: a live-verify step that is continue-on-error fails D2 at inj.yml:61
+ok   ci-base: actions/setup-go without cache: false fails K1 at inj.yml:20
+ok   ci-base: actions/cache of the Go build cache fails K1 at inj.yml:24
+ok   ci-base: an ubuntu-latest fallback fails S4 at inj.yml:14
+ok   ci-base: an ubuntu-latest literal fails S4 at inj.yml:14
+ok   ci-base: an actions/setup-python step fails P1 at inj.yml:22
+ok   ci-base: a bare python3 command fails P1 at inj.yml:27
+ok   ci-base: a pip install fails P1 at inj.yml:27
+ok   ci-base: a python after && in a run step fails P1 at inj.yml:27
+ok   ci-base: a fetch of the uv installer fails P1 at inj.yml:27
+ok   ci-base: a setup-uv step without a uv version fails P2 at inj.yml:22
+ok   ci-base: a setup-uv step with enable-cache: true fails P2 at inj.yml:22
+ok   ci-base: a standards-allow with a reason on the job line suppresses C2
+ok   ci-base: a standards-allow without a reason fails (and does not suppress)
+ok   ci-base: an unmatched workflow_run name warns O3 at inj.yml:4 and exits 0
+ok   ci-base: the compliant stack workflows pass again after the injections are removed
+ok   ci-local: sync init base@1.0.0 ci-local@1.0.0
+ok   ci-local: check.mjs passes on the clean fixture
+ok   ci-local: a manifest without os_required fails naming ci/suites.json
+ok   ci-local: an unknown required OS fails naming ci/suites.json
+ok   ci-local: a hand-edited allowed-signers file fails the lock naming the file
+ok   ci-local: the restored follower passes
+ok   dotnet-base: sync init base@1.0.0 dotnet-base@1.0.0 dotnet-addin@1.0.0
+ok   dotnet-base: check.mjs passes on the clean fixture
+ok   dotnet-base: a possible null dereference fails the build (CS8602) naming src/Bad.cs
+ok   dotnet-base: an unused using fails the build (IDE0005) naming src/Spare.cs
+ok   dotnet-base: badly formatted code fails dotnet format whitespace naming src/Ugly.cs
+ok   dotnet-base: a reasonless #pragma warning disable fails naming src/Prag.cs:5
+ok   dotnet-base: CA1837 still fails on net10.0 (dotnet-addin relaxes net4x only)
+ok   dotnet-base: TreatWarningsAsErrors=false in a csproj fails wiring naming src/Fixture.csproj:5
+ok   dotnet-base: a Directory.Build.props without the import fails wiring naming it
+ok   dotnet-base: check.mjs passes again after the injections are removed
+ok   firebase-web-2: sync init base@1.0.0 firebase-web@2.0.0
+ok   firebase-web-2: check.mjs passes on the clean fixture
+ok   firebase-web-2: F4: its defect fails naming the file
+ok   firebase-web-2: F5: its defect warns (exit 0) naming the file
+ok   firebase-web-2: F6: its defect fails naming the file
+ok   firebase-web-2: F7: its defect fails naming the file
+ok   firebase-web-2: F8: its defect warns (exit 0) naming the file
+ok   firebase-web-2: F9: its defect fails naming the file
+ok   firebase-web-2: F10: its defect warns (exit 0) naming the file
+ok   firebase-web-2: F11: its defect fails naming the file
+ok   firebase-web-2: check.mjs passes again after the defects are removed
+ok   gha-base: sync init base@1.0.0 gha-base@1.1.0
+ok   gha-base: check.mjs passes on the clean fixture
+ok   gha-base: an undefined context property fails actionlint naming ci.yml
+ok   gha-base: an unquoted variable fails shellcheck (via actionlint) naming ci.yml
+ok   gha-base: a GitHub-owned action pinned by tag (actions/checkout@v4) passes
+ok   gha-base: a third-party action pinned by tag fails zizmor unpinned-uses naming ci.yml
+ok   gha-base: a follower-owned .github/zizmor.yml replaces the vendored policy (tag-pinned third-party passes)
+ok   gha-base: actions/checkout without persist-credentials: false fails zizmor artipacked naming ci.yml
+ok   gha-base: the vendored policy is back after the follower config is removed
+ok   gha-base: a PR title expanded in run: fails zizmor template-injection naming ci.yml
+ok   gha-base: a zizmor ignore without a reason fails naming ci.yml
+ok   gha-base: a zizmor ignore with a reason passes (and suppresses the finding)
+ok   gha-base: an unknown runner label fails actionlint naming ci.yml
+ok   gha-base: the follower .github/actionlint.yaml overlay allows the custom label
+ok   gha-base: the restored workflow (with the overlay) passes
+ok   mcp-connector: sync init base@1.0.0 mcp-connector@1.0.0
+ok   mcp-connector: check.mjs passes on the clean fixture
+ok   mcp-connector: a read tool with readOnlyHint false fails M3 naming the manifest
+ok   mcp-connector: a transaction tool with no testMode fails M7 naming the manifest
+ok   mcp-connector: docs.md that does not name the tool fails M8 naming docs.md
+ok   mcp-connector: a description with an instruction to the model fails M5
+ok   mcp-connector: a forbidden word in a description fails M10
+ok   next-ts: sync init base@1.0.0 next-ts@1.0.1
+ok   next-ts: npm install (pinned tools + next/react)
+ok   next-ts: check.mjs passes on the clean fixture
+ok   next-ts: a floating promise fails eslint (type-aware) naming app/save.ts
+ok   next-ts: a type error fails tsc naming app/bad.ts
+ok   next-ts: an unformatted file fails prettier --check naming app/ugly.ts
+ok   next-ts: a bare <img> fails the Next/a11y rules naming app/img.tsx
+ok   next-ts: an unused / reasonless eslint-disable fails naming app/dis.ts
+ok   next-ts: a drifted pin fails the pins step
+ok   next-ts: next major != eslint-config-next major fails the pins step
+ok   next-ts: check.mjs passes again after the injections are removed
+ok   pwsh-base: sync init base@1.0.0 pwsh-base@1.0.0
+skip pwsh-base: pwsh is not installed
+ok   python-base: sync init base@1.0.0 python-base@2.0.0
+ok   python-base: check.mjs passes on the clean fixture
+ok   python-base: a missing uv.lock fails U1
+ok   python-base: a requirements.txt fails U2
+ok   python-base: a nested requirements-dev.txt fails U2
+ok   python-base: a poetry.lock fails U2
+ok   python-base: a setup.py without an allow fails U2
+ok   python-base: a missing .python-version fails U3
+ok   python-base: a .python-version that is not 3.N fails U3
+ok   python-base: a missing required-version fails U4
+ok   python-base: a required-version that is a range fails U4
+ok   python-base: a `uv export` requirements.txt and a `# standards-allow U2:` setup.py pass
+ok   python-base: an allow without a reason fails U2
+ok   python-base: an unused import fails ruff check naming app/unused.py:1
+ok   python-base: a mutable default argument (bugbear) fails naming app/mut.py
+ok   python-base: a legacy Optional[...] (pyupgrade) fails naming app/old.py
+ok   python-base: a blanket `# noqa` fails PGH004 naming app/blanket.py
+ok   python-base: an unused `# noqa: F401` fails RUF100 naming app/stale.py
+ok   python-base: an unformatted file fails ruff format --check naming app/ugly.py
+ok   python-base: a `# noqa: F401` that suppresses a real finding passes
+ok   python-base: a ruff.toml that does not extend the vendored config fails
+ok   python-base: a missing ruff.toml fails the config step
+ok   python-base: a nested ruff.toml that does not extend fails, naming app/ruff.toml
+ok   python-base: a nested ruff.toml that extends the root one passes
+ok   python-base: check.mjs passes again after the injections are removed
+ok   react-ts: sync init base@1.0.0 react-ts@1.0.0
+ok   react-ts: npm install (pinned tools)
+ok   react-ts: check.mjs passes on the clean fixture
+ok   react-ts: a floating promise fails eslint (type-aware) naming src/Save.tsx
+ok   react-ts: a conditional hook fails react-hooks/rules-of-hooks naming src/Cond.tsx
+ok   react-ts: a component file exporting a function fails react-refresh (warnings are errors)
+ok   react-ts: a type error fails tsc --build naming src/bad.ts
+ok   react-ts: an unformatted file fails prettier --check naming src/ugly.ts
+ok   react-ts: an unused / reasonless eslint-disable fails
+ok   react-ts: a drifted pin fails the pins step
+ok   react-ts: check.mjs passes again after the injections are removed
+ok   ruby-base: sync init base@1.0.0 ruby-base@1.0.0
+ruby-base fixture: no Ruby >= 3.2 on PATH, skipped
+ok   rust-base: sync init base@1.0.0 rust-base@1.0.0
+ok   rust-base: check.mjs passes on the clean fixture
+ok   rust-base: unformatted code fails rustfmt naming src/lib.rs
+ok   rust-base: a clippy finding fails clippy (needless_return) naming src/lib.rs:6
+ok   rust-base: #[allow] fails clippy::allow_attributes naming src/lib.rs:9
+ok   rust-base: a reasonless #[expect] fails clippy::allow_attributes_without_reason naming src/lib.rs:9
+ok   rust-base: a stale #[expect] fails on an unfulfilled #[expect] naming src/lib.rs:9
+ok   rust-base: [lints.clippy] in Cargo.toml cannot relax allow_attributes
+ok   rust-base: check.mjs passes again after the injections are removed
+ok   rust-unsafe: sync init base@1.0.0 rust-base@1.0.0 rust-unsafe@1.0.1
+ok   rust-unsafe: check.mjs passes on the clean fixture
+ok   rust-unsafe: unsafe.mjs miri passes on the clean fixture and runs the test
+ok   rust-unsafe: unsafe in a non-allowlisted package fails RU2 naming safe/src/lib.rs
+ok   rust-unsafe: an #[expect(unsafe_code)] in a non-allowlisted package fails RU2 with E0453
+ok   rust-unsafe: a missing SAFETY comment in the allowlisted package fails RU3 (undocumented_unsafe_blocks) naming ffi/src/lib.rs:7
+ok   rust-unsafe: an allowlist naming a missing package fails RU1 naming "nope"
+ok   rust-unsafe: an allowlist entry without a reason fails RU1 on the empty reason
+ok   rust-unsafe: a deleted miri reference fails RU4
+ok   rust-unsafe: check.mjs passes again after the injections are removed
+ok   sdlc-docs: sync init base@1.0.0 sdlc-docs@1.1.0
+ok   sdlc-docs: check.mjs passes on the clean fixture
+ok   sdlc-docs: a CLAUDE.md that is not the shim fails R1 naming CLAUDE.md
+ok   sdlc-docs: a leftover AGENT.md fails R1 naming AGENT.md
+ok   sdlc-docs: an approved spec with no appetite fails R2 naming the spec
+ok   sdlc-docs: a spec status outside draft|approved|done fails R3
+ok   sdlc-docs: a done spec with no reason fails R3
+ok   sdlc-docs: an id that differs from the filename prefix fails R4
+ok   sdlc-docs: an open [NEEDS CLARIFICATION in an approved spec fails R5
+ok   sdlc-docs: a non-empty decide-now section in an approved spec fails R5
+ok   sdlc-docs: a draft spec may keep open questions and have no appetite (check passes)
+ok   stripe: sync init base@1.0.0 stripe@1.0.0
+ok   stripe: check.mjs passes on the clean fixture
+ok   stripe: stripe: a restricted key in a tracked file fails S1
+ok   stripe: stripe: a restricted key in untracked dist/ fails S1
+ok   stripe: stripe: STRIPE_SECRET_KEY in [vars] fails S2
+ok   stripe: stripe: an unverified webhook fails S4
+ok   stripe: stripe: no rk_ guard fails S5
+ok   stripe: stripe: a broken stripe.scope.json fails S6
+ok   ts-base: sync init base@1.0.0 ts-base@1.0.0
+ok   ts-base: npm install (pinned tools)
+ok   ts-base: check.mjs passes on the clean fixture
+ok   ts-base: a floating promise fails eslint (type-aware) naming src/save.ts
+ok   ts-base: a type error fails tsc --build naming src/bad.ts
+ok   ts-base: an unformatted file fails prettier --check naming src/ugly.ts
+ok   ts-base: an unused / reasonless eslint-disable fails
+ok   ts-base: a @ts-ignore fails ban-ts-comment
+ok   ts-base: a drifted pin fails the pins step
+ok   ts-base: check.mjs passes again after the injections are removed
+ok   ui-audit: sync init base@1.0.0 ui-audit@1.0.0
+ok   ui-audit: check.mjs passes on the clean fixture
+ok   ui-audit: ui-audit: vendors .standards/ui-audit/audit.mjs
+ok   ui-audit: ui-audit: vendors .standards/ui-audit/RULES.md
+ok   ui-audit: ui-audit: vendors .standards/ui-audit/check.json
+ok   ui-audit: ui-audit: vendors .standards/ui-audit/templates/audit.json
+ok   ui-audit: ui-audit: a broken design/audit.json does not fail check.mjs (audit.mjs is not a gate)
+ok   ui-kit-brand: sync init base@1.0.0 ui-kit@1.3.0
+ok   ui-kit-brand: check.mjs passes on the clean fixture
+ok   ui-kit-brand: ui-kit brand: a missing mark-mono.svg fails UK9 naming design/brand/mark-mono.svg
+ok   ui-kit-brand: ui-kit brand: <text> in the mark fails UK10 naming design/brand/mark.svg
+ok   ui-kit-brand: ui-kit brand: an off-token fill fails UK10 naming design/brand/mark.svg
+ok   ui-kit-brand: ui-kit brand: og.png at 1200x628 fails UK11 naming design/brand/og.png
+ok   ui-kit-brand: ui-kit brand: a stale served copy fails UK12 naming public/favicon.svg
+ok   ui-kit-brand: ui-kit brand: clearspace 2 fails UK9 naming design/pack.json
+ok   ui-kit-brand: ui-kit brand: a mono master with a hex fill fails UK10
+ok   ui-kit-brand: ui-kit brand: no brand block only warns UK9 naming design/pack.json and the gate exits 0
+ok   ui-kit-converging: sync init base@1.0.0 ui-kit@1.3.0
+ok   ui-kit-converging: check.mjs passes on the clean fixture
+ok   ui-kit-converging: ui-kit: an edited vendored file fails UK1 naming it
+ok   ui-kit-converging: ui-kit: a pin that disagrees with the vendored folder fails UK1
+ok   ui-kit-converging: ui-kit: a spot below 3:1 in dark fails UK3 naming design/tokens.css
+ok   ui-kit-converging: ui-kit: own tokens reassigning --ui-color-text fail UK8
+ok   ui-kit-converging: ui-kit: a source reading --bk-grey-700 fails UK8 naming src/app.css
+ok   ui-kit: sync init base@1.0.0 ui-kit@1.3.0
+ok   ui-kit: check.mjs passes on the clean fixture
+ok   ui-kit: ui-kit: a missing --ui-color-focus fails UK2 naming design/tokens.css
+ok   ui-kit: ui-kit: on-primary at under 4.5:1 fails UK3 naming design/tokens.css
+ok   ui-kit: ui-kit: a dark theme without text-muted fails UK2
+ok   ui-kit: ui-kit: a dark block on plain :root inside @media does not feed the light theme (only dark fails UK3)
+ok   ui-kit: ui-kit: an unguarded transition fails UK7 naming src/app.css
+ok   ui-kit: ui-kit: no :focus-visible rule fails UK6
+ok   ui-kit: ui-kit: a raw #ff0000 in a .vue file warns UK5 naming it and the gate still exits 0
+ok   ui-kit: ui-kit: a raw colour with a reasoned marker passes
+ok   ui-kit: ui-kit: a source file reading --cmfz-navy fails UK8 naming it
+ok   ui-kit: ui-kit: a source file declaring a --ui-* name fails UK8
+ok   ui-kit: ui-kit: hostSet lets a source declare --ui-size-range-steps (OK, exit 0)
+ok   ui-kit: ui-kit: without hostSet a source declaring --ui-size-range-steps fails UK8
+ok   ui-kit: ui-kit: hostSet does not open other public names (--ui-color-text still fails UK8)
+ok   ui-kit: ui-kit: a malformed hostSet fails UK1
+ok   ui-kit: ui-kit: default exclude skips a *.test.css file (OK, exit 0)
+ok   ui-kit: ui-kit: a custom exclude replaces the default, so *.test.css is linted again (UK8)
+ok   ui-kit: ui-kit: a custom exclude skips its glob (OK, exit 0)
+ok   ui-kit: ui-kit: --ui-color-risk-1 without a declared extension fails UK8
+ok   ui-kit: ui-kit: a contract data-ui-role and on-list breakpoints pass (OK, no UK13-UK15 warning)
+ok   ui-kit: ui-kit: an unknown data-ui-role warns UK13 naming the file (exit 0)
+ok   ui-kit: ui-kit: an off-list media width warns UK14 naming the file (exit 0)
+ok   ui-kit: ui-kit: a waived off-list media width passes
+ok   ui-kit: ui-kit: an uncapped sticky bar inside a narrow media block warns UK15 (exit 0)
+ok   ui-kit: ui-kit: --ui-colour-text fails UK8 naming design/tokens.css
+fixture-sync: OK (29 fixtures, 600 synced files hashed)
