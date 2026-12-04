@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-audit fixture</title>
+<style>
+  :root { --ui-size-touch-min: 2.75rem; }
+  body { margin: 0; font: 16px/1.5 sans-serif; }
+  main { padding: 16px; }
+  .wide { width: 600px; height: 40px; background: #eee; }
+  .spacer { height: 1400px; }
+  button { min-height: 44px; min-width: 44px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Flood check</h1>
+  <button type="button" id="go">Check</button>
+  <section data-ui-role="result"><h2>Your result</h2><p>Zone X, low risk.</p></section>
+  <div class="wide">This box is wider than a phone (deliberate overflow).</div>
+  <div class="spacer"></div>
+  <section data-ui-role="offer">
+    <p>Want the details? <a data-ui-role="offer-cta" href="#buy">Get the full report for $9</a> and keep it.</p>
+  </section>
+</main>
+</body>
+</html>

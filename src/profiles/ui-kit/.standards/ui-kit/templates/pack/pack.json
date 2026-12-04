@@ -7,6 +7,7 @@
   "budgets": { "inks": null, "sizes": null },
   "tokens": ["design/tokens.css"],
   "base": ["design/base.css"],
+  "breakpoints": { "sm": "40rem", "md": "48rem", "lg": "64rem", "xl": "80rem" },
   "sources": ["src/**/*.{css,scss,html,njk,astro,vue,svelte,js,jsx,ts,tsx}"],
   "brand": {
     "name": "",

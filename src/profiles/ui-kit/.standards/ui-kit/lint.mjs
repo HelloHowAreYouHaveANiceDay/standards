@@ -4,13 +4,15 @@
 // vendored files (UK1), required roles and 4px/touch/focus floors (UK2), WCAG AA contrast pairs (UK3), ink and type-size
 // budgets (UK4), colour literals outside the pack (UK5), visible focus (UK6), reduced motion (UK7), token naming (UK8),
 // the brand book (UK9 brand block + required files, UK10 SVG hygiene + logo colours = pack tokens, UK11 raster sizes,
-// UK12 served copies byte-equal to design/brand/ masters).
+// UK12 served copies byte-equal to design/brand/ masters), and the funnel/layout contract (1.3.0, WARN): UK13 data-ui-role
+// names, UK14 media/container query widths from the pack's breakpoint list, UK15 fixed/sticky at narrow widths caps height.
 // Rules: RULES.md here; standard text: the kit's docs/ui-kit.md.
 //
 //   node .standards/ui-kit/lint.mjs [repo-root]
 //
 // Findings print `standards: FAIL|WARN [ui-kit/UK<n>] <file>[:<line>]: <what> (fix: ...)`. WARN does not fail the gate.
-// Suppress one raw colour literal (this line or the one above): `ui-kit: raw-color -- <reason>`.
+// Suppress one raw colour literal (this line or the one above): `ui-kit: raw-color -- <reason>`; one off-list
+// breakpoint: `ui-kit: breakpoint -- <reason>`; one uncapped narrow fixed/sticky rule: `ui-kit: sticky-height -- <reason>`.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -27,6 +29,8 @@ const SKIP = /(^|\/)(node_modules|\.standards|dist|build|out|\.output|\.astro|\.
 const MAX = 5_000_000;
 const CAP = 20; // findings per rule per file before "+N more"
 const MARKER = /ui-kit:\s*raw-color\s+--\s*\S/;
+const BP_MARKER = /ui-kit:\s*breakpoint\s+--\s*[^\s*]/;
+const STICKY_MARKER = /ui-kit:\s*sticky-height\s+--\s*[^\s*]/;
 const DEFAULT_EXCLUDE = ['**/*.test.*', '**/*.spec.*', '**/__fixtures__/**'];
 const SEG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const CATS = [...CONTRACT.categories].sort((a, b) => b.length - a.length);
@@ -259,7 +263,8 @@ const STATE = new Set(CONTRACT.states);
 const restOk = (segs) => segs.every((s) => VARIANT.has(s) || STATE.has(s) || /^\d+$/.test(s));
 
 // null when `--ui-<body>` is a valid public name for this pack, else why not.
-export function checkPublicName(name, exts) {
+// `bpKeys`: the keys of the pack's `breakpoints` block, legal as `--ui-breakpoint-<key>` next to the contract's sm/md/lg/xl.
+export function checkPublicName(name, exts, bpKeys = []) {
   const body = name.slice('--ui-'.length);
   if (!SEG.test(body)) return 'public names are lowercase kebab, segments [a-z0-9]+';
   const cat = CATS.find((c) => body === c || body.startsWith(`${c}-`));
@@ -273,7 +278,8 @@ export function checkPublicName(name, exts) {
   }
   const known = CONTRACT.known[cat] || {};
   if (known.open) return null;
-  for (const role of known.roles || []) {
+  const roles = cat === 'breakpoint' ? [...(known.roles || []), ...bpKeys] : known.roles || [];
+  for (const role of roles) {
     const rs = role.split('-');
     if (rs.every((x, i) => segs[i] === x) && restOk(segs.slice(rs.length))) return null;
   }
@@ -447,6 +453,80 @@ export function brandLint(root, pack, ctx) {
   }
 }
 
+// ---------- layout (UK13-UK15) ----------
+const LAYOUT = CONTRACT.layout;
+const ROLES = new Set(CONTRACT.roles);
+
+// px for a px/rem/em length (media-query em and rem are both the initial 16px), else null
+export function lengthPx(raw) {
+  const m = /^(-?\d*\.?\d+)(px|rem|em)$/i.exec(String(raw).trim());
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  return m[2].toLowerCase() === 'px' ? n : n * LAYOUT.remPx;
+}
+
+// null when `bp` is a usable breakpoints block, else the problems
+export function breakpointProblems(bp) {
+  if (!bp || typeof bp !== 'object' || Array.isArray(bp)) return ['"breakpoints" must be an object { name: "<n>rem" | "<n>px" }'];
+  const bad = [];
+  if (!Object.keys(bp).length) bad.push('"breakpoints" lists no breakpoint');
+  for (const [k, v] of Object.entries(bp)) {
+    if (!SEG.test(k)) bad.push(`breakpoints key "${k}" must be a lowercase kebab name`);
+    if (typeof v !== 'string' || lengthPx(v) === null || lengthPx(v) <= 0) bad.push(`breakpoints.${k} must be a positive px or rem length string (for example "40rem")`);
+  }
+  return bad.length ? bad : null;
+}
+
+const inComment = (text, idx) => {
+  const open = text.lastIndexOf('/*', idx), close = text.lastIndexOf('*/', idx);
+  if (open > close) return true;
+  const ls = text.lastIndexOf('\n', idx - 1) + 1;
+  return /^\s*(\/\/|\*)/.test(text.slice(ls, idx));
+};
+
+// The width features of a media/container prelude: [{ text, lengths: [{raw, px}], bad: [raw], max: px|null }]. `max` is the
+// upper bound the feature sets on the width (max-width: X, width < X, width <= X, X > width, X >= width).
+const LEN = /(-?\d*\.?\d+)([a-z%]*)/gi;
+const LEN_SRC = '(-?\\d*\\.?\\d+[a-z%]*)';
+export function widthFeatures(prelude) {
+  const out = [];
+  for (const g of prelude.matchAll(/\(([^()]*)\)/g)) {
+    const t = g[1];
+    if (!/(?:^|[^\w-])(?:(?:min|max)-)?(?:device-)?(?:width|inline-size)(?![\w-])/i.test(t)) continue;
+    const lengths = [], bad = [];
+    for (const m of t.replace(/(?:(?:min|max)-)?(?:device-)?(?:width|inline-size)/gi, ' ').matchAll(LEN)) {
+      const raw = m[0];
+      if (/^-?0*\.?0+$/.test(m[1]) && !m[2]) continue;
+      const px = lengthPx(raw);
+      if (px === null) bad.push(raw); else lengths.push({ raw, px });
+    }
+    let max = null;
+    const mm = new RegExp(`max-(?:device-)?(?:width|inline-size)\\s*:\\s*${LEN_SRC}`, 'i').exec(t)
+      || new RegExp(`(?:width|inline-size)\\s*<=?\\s*${LEN_SRC}`, 'i').exec(t)
+      || new RegExp(`${LEN_SRC}\\s*>=?\\s*(?:width|inline-size)`, 'i').exec(t);
+    if (mm) max = lengthPx(mm[1]);
+    out.push({ text: t.trim(), lengths, bad, max });
+  }
+  return out;
+}
+
+const isNarrow = (prelude) => /^@media\b/i.test(prelude) && !/^@media\s+not\b/i.test(prelude)
+  && widthFeatures(prelude).some((f) => f.max !== null && f.max <= LAYOUT.narrowMaxPx + LAYOUT.tolerancePx);
+
+// CSS text of a source file with line numbers kept: whole file for stylesheets, <style> blocks for markup/components.
+// Script files (CSS-in-JS) are not parsed.
+function cssOf(rel, text) {
+  if (/\.(css|scss|less|pcss|postcss)$/i.test(rel)) return /\.(scss|less)$/i.test(rel) ? text.replace(/^[ \t]*\/\/.*$/gm, '') : text;
+  if (!/\.(html?|astro|vue|svelte|njk|hbs|liquid|php|erb)$/i.test(rel)) return null;
+  let out = '', line = 1;
+  for (const m of text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+    const ln = lineOf(text, m.index + m[0].indexOf('>') + 1);
+    out += '\n'.repeat(Math.max(0, ln - line)) + m[1] + '\n';
+    line = ln + m[1].split('\n').length;
+  }
+  return out || null;
+}
+
 // ---------- the lint ----------
 export function lint(root, out = {}) {
   const F = [];
@@ -603,6 +683,12 @@ export function lint(root, out = {}) {
   sizeCheck('focus-ring', CONTRACT.floors.focusRingPx, 'the focus ring');
   for (const f of CONTRACT.required.font) if (light.has(ui('font', f)) && !(subst(light.get(ui('font', f)).value, lk) ?? '').trim()) fail('UK2', light.get(ui('font', f)).file, light.get(ui('font', f)).line, `${ui('font', f)} is empty`, 'give it a font stack');
 
+  // breakpoints (UK14): the pack's own block, else the vendored pack's
+  const bpBlock = pack.breakpoints !== undefined ? pack.breakpoints : vendorPack?.breakpoints;
+  const bpBad = bpBlock === undefined ? null : breakpointProblems(bpBlock);
+  const breakpoints = bpBlock !== undefined && !bpBad ? Object.entries(bpBlock).map(([k, v]) => ({ name: k, raw: v, px: lengthPx(v) })) : null;
+  const bpKeys = breakpoints ? breakpoints.map((b) => b.name) : [];
+
   // UK8: names in token files
   const declared = new Set(decls.map((d) => d.name));
   const privRe = typeof prefix === 'string' ? new RegExp(`^--${esc(prefix)}-[a-z0-9]+(-[a-z0-9]+)*$`) : null;
@@ -613,7 +699,7 @@ export function lint(root, out = {}) {
     if (seenName.has(k)) continue;
     seenName.add(k);
     if (d.name.startsWith('--ui-')) {
-      const why = checkPublicName(d.name, exts);
+      const why = checkPublicName(d.name, exts, bpKeys);
       if (why) fail('UK8', d.file, d.line, `${d.name}: ${why}`, 'follow --ui-<category>-<role>[-<variant>][-<state>]; declare domain scales under "extensions" in pack.json');
       else if (converging && d.own && !(d.name === spot || isExtensionName(d.name, exts))) fail('UK8', d.file, d.line, `${d.name} reassigns a ${pack.pack} role; a converging pack sets only ${spot} and its declared extensions`, `drop it, or release a ${pack.pack} version with the new value`);
     } else if (d.name.startsWith('--_')) {
@@ -630,6 +716,19 @@ export function lint(root, out = {}) {
     declared, fail, warn,
     colorOf: (name) => { const v = subst(light.get(name)?.value ?? '', lk); const c = v ? parseColor(v) : null; return c && c.a === 1 ? { c } : null; },
   });
+
+  // UK14: the breakpoints block and the --ui-breakpoint-* tokens
+  const bpList = breakpoints ? breakpoints.map((b) => `${b.name} ${b.raw}`).join(', ') : '';
+  if (bpBlock === undefined) warn('UK14', PACK, null, 'no "breakpoints" block, so media and container query widths are not checked', `add "breakpoints": ${JSON.stringify(LAYOUT.breakpoints)} (or the pack's own values) to pack.json (RULES.md "Breakpoints")`);
+  else if (bpBad) for (const p of bpBad) warn('UK14', PACK, null, p, 'see RULES.md "Breakpoints"; widths are not checked until the block is valid');
+  if (breakpoints) {
+    for (const b of breakpoints) {
+      const d = light.get(`--ui-breakpoint-${b.name}`);
+      if (!d) continue;
+      const px = lengthPx(subst(d.value, lk) ?? '');
+      if (px === null || Math.abs(px - b.px) > 0.01) warn('UK14', d.file, d.line, `--ui-breakpoint-${b.name} is ${d.value} but pack.json breakpoints.${b.name} is ${b.raw}`, 'make the token and the pack.json entry the same length; pack.json is the list the lint reads');
+    }
+  }
 
   // sources
   const globs = (pack.sources || []).map(globRe);
@@ -672,6 +771,52 @@ export function lint(root, out = {}) {
       const ln = lineOf(text, m.index);
       if (MARKER.test(lines[ln - 1] || '') || MARKER.test(lines[ln - 2] || '')) continue;
       capAdd('WARN', 'UK5', rel, ln, `colour literal ${s.startsWith('#') ? s : `${s}...)`} outside the pack files`, 'read a --ui-color-* role, or mark a reasoned exception: ui-kit: raw-color -- <reason>');
+    }
+    // UK13: data-ui-role names (attributes, attribute selectors, setAttribute, dataset.uiRole); bound expressions skipped
+    const roleList = [...ROLES].join(', ');
+    const ROLE_RE = /(?<![\w:.-])data-ui-role\s*[~|^$*]?=\s*(?:(["'])([^"'\n]*)\1|\{\s*(["'`])([^"'`\n]*)\3\s*\}|([\w-]+))|setAttribute\(\s*["']data-ui-role["']\s*,\s*(["'`])([^"'`\n]*)\6|dataset\.uiRole\s*=\s*(["'`])([^"'`\n]*)\8/g;
+    for (const m of text.matchAll(ROLE_RE)) {
+      const v = m[2] ?? m[4] ?? m[5] ?? m[7] ?? m[9];
+      if (v === undefined || /\$\{|\{\{|<%|<\?/.test(v) || inComment(text, m.index)) continue;
+      const ln = lineOf(text, m.index);
+      const names = v.trim().split(/\s+/).filter(Boolean);
+      if (names.length !== 1) { capAdd('WARN', 'UK13', rel, ln, `data-ui-role="${v}" must hold exactly one role name`, `one name per funnel part: ${roleList}`); continue; }
+      if (!ROLES.has(names[0])) capAdd('WARN', 'UK13', rel, ln, `data-ui-role="${names[0]}" is not a contract role`, `use one of ${roleList} (RULES.md "Funnel roles"), or drop the attribute`);
+    }
+    // UK14: media and container query widths come from the pack's breakpoint list
+    if (breakpoints) {
+      for (const m of text.matchAll(/@(media|container)(?=[\s(])([^{};]{0,600})/gi)) {
+        if (inComment(text, m.index)) continue;
+        const prelude = m[0];
+        const ln = lineOf(text, m.index);
+        const span = prelude.split('\n').length;
+        const waived = [ln - 2, ...Array.from({ length: span }, (_, k) => ln - 1 + k)].some((i) => BP_MARKER.test(lines[i] || ''));
+        if (waived) continue;
+        if (/\bvar\(/.test(prelude) && widthFeatures(prelude.replace(/var\([^()]*\)/g, 'X')).length) {
+          capAdd('WARN', 'UK14', rel, ln, `@${m[1]} width reads var(): custom properties do not work in media or container queries`, `write the length from pack.json breakpoints (${bpList})`);
+          continue;
+        }
+        for (const f of widthFeatures(prelude)) {
+          for (const raw of f.bad) capAdd('WARN', 'UK14', rel, ln, `@${m[1]} (${f.text}): ${raw} is not a px, rem or em length`, `use a pack breakpoint (${bpList}), or waive it: ui-kit: breakpoint -- <reason>`);
+          for (const x of f.lengths) {
+            if (breakpoints.some((b) => Math.abs(x.px - b.px) <= LAYOUT.tolerancePx + 1e-6)) continue;
+            capAdd('WARN', 'UK14', rel, ln, `@${m[1]} (${f.text}): ${x.raw} is not a pack breakpoint (${bpList})`, 'use a breakpoint from pack.json (prefer range syntax, width < 40rem / width >= 40rem), add the value to "breakpoints", or waive it: ui-kit: breakpoint -- <reason>');
+          }
+        }
+      }
+    }
+    // UK15: fixed/sticky inside a narrow @media caps its height in the same rule
+    const css = cssOf(rel, text);
+    if (css) {
+      for (const r of parseCss(css)) {
+        const narrow = r.ctx.find(isNarrow);
+        if (!narrow) continue;
+        const pos = r.decls.find((d) => d.prop.toLowerCase() === 'position' && /^(fixed|sticky)\b/i.test(d.value));
+        if (!pos) continue;
+        if (r.decls.some((d) => /^(max-height|height|max-block-size|block-size)$/i.test(d.prop))) continue;
+        if ([r.line - 2, r.line - 1, pos.line - 2, pos.line - 1].some((i) => STICKY_MARKER.test(lines[i] || ''))) continue;
+        capAdd('WARN', 'UK15', rel, pos.line, `position: ${pos.value.split(/\s/)[0]} on \`${r.sel.slice(0, 60)}\` inside \`${narrow.slice(0, 60)}\` has no max-height or height in the same rule`, 'cap it (max-height: <n>vh or a --ui-size-* token) so a sticky bar cannot cover the short phone viewport, or waive it: ui-kit: sticky-height -- <reason>');
+      }
     }
   }
   flushCaps();

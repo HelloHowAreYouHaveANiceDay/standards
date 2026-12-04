@@ -2,7 +2,7 @@
   "contract": "ui-kit",
   "version": "1.0.0",
   "reservedPrefix": "ui",
-  "categories": ["color", "font", "font-size", "space", "size", "radius", "shadow"],
+  "categories": ["color", "font", "font-size", "space", "size", "radius", "shadow", "breakpoint"],
   "variants": ["muted", "subtle", "strong"],
   "states": ["hover", "active", "selected", "disabled"],
   "required": {
@@ -15,7 +15,8 @@
   "known": {
     "color": { "roles": ["background", "panel", "text", "line", "border", "primary", "on-primary", "alert", "on-alert", "spot", "focus"] },
     "font": { "roles": ["sans", "serif", "mono"] },
-    "size": { "roles": ["touch-min", "focus-ring"] },
+    "size": { "roles": ["touch-min", "focus-ring", "page-max", "measure", "viewport-floor"] },
+    "breakpoint": { "roles": ["sm", "md", "lg", "xl"] },
     "font-size": { "open": true },
     "space": { "open": true },
     "radius": { "open": true },
@@ -35,6 +36,13 @@
     { "fg": "spot", "bg": "background", "min": 3 },
     { "fg": "focus", "bg": "background", "min": 3 }
   ],
+  "roles": ["result", "offer", "offer-cta", "price", "sticky-offer", "checkout-panel", "checkout-heading", "checkout-total", "payment-frame", "delivery-list"],
+  "layout": {
+    "breakpoints": { "sm": "40rem", "md": "48rem", "lg": "64rem", "xl": "80rem" },
+    "remPx": 16,
+    "tolerancePx": 1,
+    "narrowMaxPx": 640
+  },
   "extensionInk": { "suffixes": ["ink", "text"], "bg": "background", "min": 4.5 },
   "brand": {
     "dir": "design/brand",

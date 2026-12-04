@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-audit checkout fixture</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; }
+  main { padding: 16px; }
+  button { min-height: 44px; min-width: 44px; }
+  .sticky { position: fixed; left: 0; right: 0; bottom: 0; height: 120px; background: #fff; border-top: 1px solid #ccc; }
+  .panel { display: none; position: fixed; inset: 0; background: #fff; padding: 16px; overflow-y: auto; }
+  .panel.open { display: block; }
+  .frame { width: 400px; height: 500px; border: 1px solid #999; display: block; }
+</style>
+</head>
+<body>
+<main>
+  <section data-ui-role="result"><h2>Your result</h2><p>Zone AE.</p></section>
+  <section data-ui-role="offer"><button type="button" data-ui-role="offer-cta" id="buy">Get the report <span data-ui-role="price">$9</span></button></section>
+</main>
+<div class="sticky" data-ui-role="sticky-offer"><button type="button" id="buy2">Buy now</button></div>
+<div class="panel" data-ui-role="checkout-panel" id="panel">
+  <iframe class="frame" data-ui-role="payment-frame" title="payment" srcdoc="<p>payment form</p>"></iframe>
+  <h2 data-ui-role="checkout-heading">Flood report</h2>
+  <p data-ui-role="checkout-total">Total $19</p>
+</div>
+<script>
+  document.getElementById('buy').addEventListener('click', async () => {
+    const t = Date.now(); while (Date.now() - t < 120) { /* deliberate long task */ }
+    const r = await fetch('/api/checkout', { method: 'POST' });
+    await r.json();
+    document.getElementById('panel').classList.add('open');
+  });
+</script>
+</body>
+</html>

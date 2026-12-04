@@ -2,7 +2,31 @@
 
 The org UI design standard: one shared token contract (role names, WCAG AA floors for contrast, focus, motion and touch
 targets, a 4px grid) and a naming standard, applied to every property's own brand pack (spec: wiki
-`projects/spec--ui-design-standard.md`). `lint.mjs` rules UK1-UK8 read the follower's `design/pack.json`. Pairs with base.
+`projects/spec--ui-design-standard.md`). `lint.mjs` rules UK1-UK15 read the follower's `design/pack.json`. Pairs with base.
+
+## 1.3.0
+
+- Funnel and layout contract for the visual audit (wiki `projects/spec--funnel-visual-audit.md` D8, D9, AC7). Three new
+  rules, all WARN (minor release: no unchanged follower newly fails); they flip to FAIL in 2.0.0 with UK4/UK5/UK9:
+  - UK13: a `data-ui-role` value in `sources` that is not a contract role (or not exactly one name).
+  - UK14: a `@media`/`@container` width in `sources` (stylesheets, `<style>` blocks, CSS-in-JS strings) whose length is
+    not in `pack.json` `breakpoints` (px/rem/em at 16px, within 1px so `max-width: 639px` and `39.98rem` pass), that
+    reads `var()`, or uses another unit; waiver `ui-kit: breakpoint -- <reason>`. Also warns when a
+    `--ui-breakpoint-<key>` token differs from the block, and once when the pack has no `breakpoints` block (then widths
+    are not checked). A malformed block warns, never fails.
+  - UK15: `position: fixed|sticky` inside a narrow `@media` (upper bound <= 640px) with no `max-height`/`height`/
+    `max-block-size`/`block-size` in the same rule; waiver `ui-kit: sticky-height -- <reason>`.
+- `contract.json`: `roles` (`result`, `offer`, `offer-cta`, `price`, `sticky-offer`, `checkout-panel`,
+  `checkout-heading`, `checkout-total`, `payment-frame`, `delivery-list`), `layout` (default breakpoints 40/48/64/80rem,
+  rem = 16px, 1px tolerance, narrow = 640px), category `breakpoint` (roles `sm md lg xl` plus the pack's own breakpoint
+  keys), size roles `page-max`, `measure`, `viewport-floor`. UK8 accepts these names.
+- `pack.json` gains an optional `breakpoints` block. `templates/pack/`: `pack.json` has the default block, `tokens.css`
+  declares `--ui-breakpoint-sm|md|lg|xl` and the three layout size tokens.
+- `ui-gen.mjs` lists `--ui-breakpoint-*` tokens in a "Breakpoints" group when the pack declares any.
+- RULES.md: UK13-UK15 rows, sections "Funnel roles (UK13)" and "Breakpoints (UK14, UK15)". `docs/ui-kit.md`: P13-P15,
+  checklist items 10-12, section 6c.
+- Exports for the `ui-audit` profile and tests: `lengthPx`, `breakpointProblems`, `widthFeatures`; `checkPublicName`
+  takes an optional third argument (breakpoint keys).
 
 ## 1.2.1
 

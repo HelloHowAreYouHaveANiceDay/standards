@@ -4,6 +4,16 @@ The factory baseline rule (spec section 9) as data: the sensitive-paths CODEOWNE
 ruleset, and `gate.mjs`, which verifies a repo against both (`--offline`: the CODEOWNERS block in follower CI; `--repo`:
 the live rules via `gh api`, what the factory's `system check` and Hermes run). Not a language profile: pairs with base.
 
+## 3.0.0
+
+- Minimal block (libo, 2026-12-02: "Codeowner protected paths should be minimal and be just the essential human
+  approval scopes"): `/.github/CODEOWNERS`, `/.github/workflows/`, `/ci/`, `/.standards/`, `wrangler.toml`, `auth/`,
+  `*secret*`. Drops the broad `/.github/` (only CODEOWNERS and workflows stay owned; ci-local >= 1.5.0 gates only
+  `.standards/ci-local`, so other `.github/` files need no owner) and `migrations/`. Prices, telemetry/privacy files
+  and hosting/access config are repo-local lines; claims on paid/affiliate pages are held by the loop's Needs Human
+  label. Item 5 now requires `/.github/workflows/` (not `/.github/`) to be CODEOWNERS-gated. Major: a follower on 2.x
+  whose CODEOWNERS owns `/.github/` but not `/.github/workflows/` newly fails item 2 and 5 until it takes the block.
+
 ## 2.0.0
 
 - Block adds `/ci/` and `/.standards/` (owner `@HelloHowAreYouHaveANiceDay`). ci-local 1.4.0 takes the code owner's

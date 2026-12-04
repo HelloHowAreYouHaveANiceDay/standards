@@ -1,4 +1,4 @@
-// repo-gate 1.0.0: the baseline-rule evaluator item by item (recorded facts, no network), the CODEOWNERS block
+// repo-gate 3.0.0: the baseline-rule evaluator item by item (recorded facts, no network), the CODEOWNERS block
 // matcher, the offline CLI, and the released files.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { KIT_ROOT, tmpdir, node } from './helpers.mjs';
 
-const DIR = process.env.REPO_GATE_SRC ? path.join(KIT_ROOT, 'src/profiles/repo-gate') : path.join(KIT_ROOT, 'profiles/repo-gate/2.0.0');
+const DIR = process.env.REPO_GATE_SRC ? path.join(KIT_ROOT, 'src/profiles/repo-gate') : path.join(KIT_ROOT, 'profiles/repo-gate/3.0.0');
 const STD = path.join(DIR, '.standards/repo-gate');
 const GATE = path.join(STD, 'gate.mjs');
 const g = await import(pathToFileURL(GATE).href);
@@ -46,8 +46,8 @@ test('item 1: no pull_request rule, no non_fast_forward, a non-admin bypass acto
 
 test('item 2: missing CODEOWNERS, a missing block line, a re-assigned block line, no code-owner review', () => {
   let f = good(); f.codeowners = null; assert.ok(items(f).includes(2));
-  f = good(); f.codeowners = g.BLOCK.replace(/^migrations\/.*\n/m, ''); assert.deepEqual(items(f), [2]);
-  f = good(); f.codeowners = g.BLOCK + 'migrations/ @someone-else\n'; assert.deepEqual(items(f), [2]);
+  f = good(); f.codeowners = g.BLOCK.replace(/^wrangler\.toml .*\n/m, ''); assert.deepEqual(items(f), [2]);
+  f = good(); f.codeowners = g.BLOCK + 'wrangler.toml @someone-else\n'; assert.deepEqual(items(f), [2]);
   f = good(); f.rules[2] = PR({ require_code_owner_review: false }); assert.deepEqual(items(f), [2]);
 });
 
@@ -61,10 +61,13 @@ test('item 4: up-to-date required by a ruleset or classic protection', () => {
   f = good(); f.classic = { required_status_checks: { strict: true, contexts: [] } }; assert.deepEqual(items(f), [4]);
 });
 
-test('item 5: a configured check not required; classic contexts count; .github/ not gated', () => {
+test('item 5: a configured check not required; classic contexts count; .github/workflows/ not gated', () => {
   let f = good(); assert.deepEqual(items(f, { required: ['ci-ok', 'dep-vet'] }), [5]);
   f = good(); f.rules.pop(); f.classic = { required_status_checks: { strict: false, contexts: ['ci-ok'] } }; assert.deepEqual(items(f), []);
-  f = good(); f.codeowners = g.BLOCK.replace(/^\/\.github\/ .*\n/m, ''); assert.deepEqual(items(f).sort(), [2, 5]);
+  f = good(); f.codeowners = g.BLOCK.replace(/^\/\.github\/workflows\/ .*\n/m, ''); assert.deepEqual(items(f).sort(), [2, 5]);
+  // 3.0.0: the broad /.github/ and migrations/ are no longer required; the old 2.x block alone fails items 2 and 5
+  f = good(); f.codeowners = '/.github/ @HelloHowAreYouHaveANiceDay\n'; assert.deepEqual([...new Set(items(f))].sort(), [2, 5]);
+  assert.ok(!g.blockEntries().some((e) => e.pat === '/.github/' || e.pat === 'migrations/'));
 });
 
 test('item 6: the factory account is admin, or its permission is unreadable; not a collaborator passes', () => {

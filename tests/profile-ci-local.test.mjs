@@ -350,6 +350,26 @@ test('1.8.0 same OS: in any-mode a replaced red is non-blocking once a record pa
   assert.equal(v.code, 0); assert.deepEqual(nonblocking(v), []);
 });
 
+test('1.8.0 mac1/win1 matrix: either passing OS carries only any-mode; explicit multi-OS still requires both', () => {
+  for (const passingOS of ['macos', 'windows']) {
+    const otherOS = passingOS === 'macos' ? 'windows' : 'macos';
+    for (const os_required of ['any', ['macos', 'windows']]) {
+      const repo = fixture({ man: manifest({ os_required }) });
+      const sha = feat(repo);
+      simulate(repo, sha, passingOS);
+      let v = ci(repo, ['verify', '--sha', sha]);
+      assert.equal(v.code, os_required === 'any' ? 0 : 2, JSON.stringify(v));
+      if (os_required !== 'any') assert.deepEqual(v.result.missing_os, [otherOS]);
+      simulate(repo, sha, otherOS, { status: { unit: 'failed' }, outcome: 'fail', reason: 'suite-failed: unit' });
+      v = ci(repo, ['verify', '--sha', sha]);
+      assert.equal(v.code, os_required === 'any' ? 0 : 1, JSON.stringify(v));
+      assert.equal(ci(repo, ['status', '--sha', sha, '--repo', 'o/r', '--dry-run']).result.request.body.state, os_required === 'any' ? 'success' : 'failure');
+      if (os_required === 'any') assert.deepEqual(nonblocking(v).map((x) => x.os), [otherOS]);
+      else { assert.deepEqual(nonblocking(v), []); assert.ok(reasons(v).includes('record-failed')); }
+    }
+  }
+});
+
 test('all-of mode on simulated hosts: every listed OS needs a record; one missing is pending; a red on any is red; others are ignored', () => {
   const man = manifest({ os_required: ['linux', 'macos'] });
   let repo = fixture({ man }); let sha = feat(repo);
