@@ -40,7 +40,7 @@ Profiles (pick `base` plus at most one per language; each profile's rules: `.sta
 | `rust-unsafe` | Rust (unsafe) | fail-closed `unsafe_code` allowlist, SAFETY lints, Miri job, Google unsafe review rubric (next to rust-base) |
 | `dotnet-base` / `dotnet-addin` | C# / .NET (addin: net48 Revit/Rhino relaxations, used with base) | `dotnet format whitespace`, build with SDK analyzers as errors |
 | `c-base` | own C/C++ | clang-format (sha256-pinned wheel), vendored code via `.clang-format-ignore` |
-| `ruby-base` | Ruby (SketchUp extensions) | RuboCop + rubocop-sketchup, reasoned disables |
+| `ruby-base` (2.0.0) | Ruby (SketchUp extensions) | RuboCop + rubocop-sketchup, exact private runtime closure, reasoned disables; native build toolchain required |
 | `pwsh-base` | PowerShell | PSScriptAnalyzer (pinned), reasoned suppressions |
 | `gha-base` | GitHub Actions workflows | actionlint + shellcheck + zizmor (sha256-pinned binaries) |
 | `ci-base` | GitHub Actions pipeline shape | zero-dep `wf.mjs` (C1 C2 G1 G2 G6 L1 D2 K1 S4 P1 P2 O3 N1 P3, spec--ci-standards + spec--python-uv: Python runs through uv); use with `gha-base` |

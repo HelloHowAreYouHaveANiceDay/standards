@@ -15,12 +15,15 @@ RuboCop).
       SourcePath: extension   # where the extension sources live (default: src)
   ```
   The `policy` step fails when the root `.rubocop.yml` is missing or does not inherit the vendored one.
-- Ruby is NOT installed by the profile: it needs a Ruby >= 3.3 on PATH (preinstalled on GitHub-hosted
-  `ubuntu-latest` and `windows-latest`; elsewhere `ruby/setup-ruby`). `RUBY=<path>` overrides. Ruby 3.2 also works
-  but compiles `prism` from source (needs a C compiler). RuboCop's own Ruby is independent of `TargetRubyVersion`.
-- The gems are installed with `gem install` into the standards cache (`$STANDARDS_CACHE`, else
+- Ruby is NOT installed by the profile: it needs a Ruby >= 3.3 on PATH. `RUBY=<path>` overrides.
+  A working C compiler, make, Ruby development headers and platform SDK are required for the exact-pinned
+  JSON and Racc native extensions (and Prism on Ruby 3.2). RuboCop's own Ruby is independent of `TargetRubyVersion`.
+- The gems are installed with `gem install --ignore-dependencies` into the standards cache (`$STANDARDS_CACHE`, else
   `%LOCALAPPDATA%\standards\cache` / `~/.cache/standards`), keyed by pins + Ruby ABI + platform; no Bundler, no
-  Gemfile, nothing global. Drop `rubocop*` from the follower's own Gemfile unless pinned identically.
+  Gemfile, nothing global. Every gemspec runtime edge is validated against the manifest and activated
+  dependency-first at its exact private version before loading RuboCop. Missing/incompatible pins fail closed;
+  newer duplicate gems cannot override pins. Standard-library gems without declared runtime edges follow Ruby.
+  Drop `rubocop*` from the follower's own Gemfile unless pinned identically.
 - `TargetRubyVersion: 3.2` = the Ruby embedded in SketchUp 2024-2026. Override in `.rubocop.yml` if you target older.
 
 ## Rules
