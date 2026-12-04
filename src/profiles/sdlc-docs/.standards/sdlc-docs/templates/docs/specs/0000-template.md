@@ -1,56 +1,89 @@
 ---
-id: 0000                  # 4 digits, equals filename prefix; next free id at PR time
+id: 0000                  # 4 digits; match filename prefix; next free id at PR time
 title: <short title>
 status: draft             # draft | approved | done
 approved:                 # chat agent only: <approved_by> YYYY-MM-DD <link to owner's message>
-appetite:                 # required once approved: number, USD; owner's number, set by the chat agent at approval
-                          # (spend = factory events x cost-table; workers report nothing)
-version: v1               # bump on each amendment after approval
+appetite:                 # required once approved: positive number, USD; owner's number
+version: v1               # bump on amendments after approval
 reason:                   # when done: shipped | superseded by NNNN | abandoned: <why>
-linear_project:           # optional
 ---
 
 # <title>
 
-<!-- Sections marked (required) are checked. Delete any other section if empty. Cap about 2,500 words. -->
+<!-- Replace the examples with your feature. Write for someone reading on a phone:
+short paragraphs, one idea per bullet, descriptive headings. Aim for 2,500 words.
+Keep the metadata and exact "What you need to decide now" heading: the checker
+validates approval metadata and open questions, not prose quality or test coverage.
+Existing coded specs remain valid; do not bulk-convert them or edit approved bodies. -->
 
 ## TL;DR
-<!-- (required) 5 bullets, one idea each. -->
+
+<!-- In a few bullets: the problem, what changes, what stays out, and what needs approval. -->
 
 ## What you need to decide now
-<!-- (required) <=3 items: question / Recommendation / If not. Must be empty to approve. -->
+
+<!-- At most three choices. For each: concrete question, recommendation and reason,
+alternative and consequence. Do not present a recommendation as an owner decision.
+This section must be empty (comments are OK) before approved or done status.
+Unknown requirements use [NEEDS CLARIFICATION: ...] while draft only. -->
 
 ## What the user sees
-<!-- The finished thing, described as if it already shipped. -->
+
+<!-- Tell a short before/after story with a real example. Explain unfamiliar terms. -->
 
 ## Decided
-<!-- (required) D1.. one line each: decision + why. Chat-time decisions only; post-approval ones go to docs/decisions/. -->
+
+<!-- Binding after approval. Give each decision a short, plain name and explain why.
+Example: **Reuse the receipt.** A retry returns the first result, rather than running
+work twice. Chat-time decisions belong here; later decisions go in docs/decisions/. -->
 
 ## How it works (guidance -- not binding)
-<!-- Start with "In short:". Guidance: workers may deviate with a reason logged in the PR body. Tuning numbers read "configurable, default X", never as requirements. -->
+
+<!-- Start with "In short:" and explain the smallest approach. Workers may deviate
+with a reason in the PR body. Say "configurable, default X" for tuning numbers. -->
 
 ## Acceptance criteria
-<!-- (required) One per line: id + tag + EARS. Tag each [must] or [nice].
-     [must] = security, isolation, taint, approvals, data-locality; [nice] = UX polish, convenience. Only Decided, ACs and Out are binding.
-     Tuning numbers are config defaults: write "configurable, default X", not a requirement.
-     Workers may cut a [nice] AC (ADR in docs/decisions/); changing or cutting a [must] AC is human-blocked.
-     Every [must] AC is cited by >=1 issue (slicing worker) and closed (rechecked at the done flip). Unknowns as [NEEDS CLARIFICATION: ...]. -->
-- AC1 [must] WHEN <trigger> THE SYSTEM SHALL <response>.
-- AC2 [nice] WHEN <trigger> THE SYSTEM SHALL <response>.
 
-## Build order (hints -- the slicing worker defines the scopes)
-<!-- (required) Suggested slices only; not a contract. Progress lives in Linear. -->
-| # | Slice hint | ACs | Done when |
-|---|------------|-----|-----------|
+<!-- Binding checks. Use a meaningful name, [must] or [nice], and an observable
+trigger/result in ordinary language. No letter-number vocabulary is required.
+[must] protects security, isolation, taint, approvals or data-locality (and other
+non-negotiable product guarantees); [nice] is cuttable polish or convenience.
+Changing a [must], Decided item or Out item is human-blocked; cutting a [nice]
+needs an ADR. Every [must] must be cited by at least one implementation issue and
+rechecked before marking done. A checklist is a requirement, not evidence it passed. -->
 
-## Metrics
+- [ ] **Safe retry** [must]: If the response is lost and the caller retries the same operation, return its saved result without doing the work again.
+- [ ] **Clear progress** [nice]: While work is pending, show that it is still waiting rather than reporting success.
 
-## Risks / Out
-<!-- Name known rabbit holes. Out items are hard no-gos for workers. -->
+<!-- For longer checks use a named ### heading with a short checklist underneath.
+Use descriptive heading links in issues, build steps and reviews; include the spec
+path/version and exact check name. Keep names stable within a version. Preserve
+old names in a mapping if renamed. Existing tooling that truly needs compact ids
+may keep a mapping in an optional technical appendix, not throughout the main text. -->
 
-## Moving parts
+## Build order (guidance -- not binding)
 
-## Glossary
+<!-- Short ordered steps, not a wide code-filled table. For each: what changes,
+which named acceptance checks it proves, and any permission or dependency gate.
+Progress lives in the repo's chosen issue tracker, not a duplicate status doc. -->
+
+## Risks
+
+<!-- Real failure/trade-off, who bears it, and how it is bounded. -->
+
+## Out
+
+<!-- Binding no-gos. State what this feature deliberately does not do. -->
+
+## Technical appendix (optional)
+
+<!-- Only details the builder/reviewer needs: protocol/schema contracts, moving
+parts (new crate/table/state/port/role), evidence links, or legacy reference mapping.
+Label binding contracts explicitly; moving detail here does not make it optional.
+Do not move owner choices or essential user-facing behavior out of the main text.
+Omit this section if it adds nothing. -->
 
 ## Changelog
-<!-- After approval only: YYYY-MM-DD vN D-id ACs-affected one-line why. -->
+
+<!-- After approval: date, version, affected decision/check names and why.
+Record draft scope changes too when needed to interpret earlier reviews. -->
