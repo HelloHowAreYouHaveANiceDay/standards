@@ -7,12 +7,15 @@
 //                   (--preflight: only probe the toolchain pins; a host that cannot run writes no record)
 //   sign RECORD     ssh-keygen -Y sign (namespace ci-result@hhay) -> RECORD.sig
 //   publish RECORD  put RECORD + .sig on refs/ci/<tree> (keeps the other hosts' records) and push it
-//   verify          the mechanical check: signatures, tree, toolchain, suites, os_required ("any" or an all-of list)
+//   verify          the mechanical check: signatures, tree, toolchain, suites, os_required ("any" or an all-of list).
+//                   any-mode (1.8.0): one passing record carries the gate; failing records become non-blocking notes
 //   status          verify, then POST commit status `builder-ci` (the only poster; --dry-run prints the request).
-//                   A change under .standards/ci-local counts as approved when a code owner (CODEOWNERS on the default branch) approved
-//                   this exact commit on its open PR, or when the trusted caller passes --approved (it verified the change)
+//                   Reads NO reviews (1.6.0): a change under .standards/ci-local is approved only when the trusted caller passes --approved
 //   check-manifest  lint ci/suites.json and the allowed-signers file
 //   init --stack S  copy templates/S.json (node|rust|python-uv|dotnet|static-site) to ci/suites.json (+ ci/scripts/secret-scan.mjs)
+//
+// Suites (1.7.0): each attempt runs with CI_LOCAL_REPORTS=<fresh dir>, CI_LOCAL_SUITE, CI_LOCAL_ATTEMPT. JUnit XML or
+//   Vitest/Playwright JSON written there turns into failed_tests / flaky_tests in the record (optional fields).
 //
 // Envelope with --json: {ok:true,result} | {ok:false,error:{code,message}}.
 // Exit: 0 ok/pass, 1 fail (verify/run red, lint findings), 2 pending (verify: no usable record, a required OS record or
@@ -26,7 +29,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.8.0';
 const NS = 'ci-result@hhay';
 const SCHEMA = 'ci-local/1';
 const RECORD_SCHEMA = 'ci-record/1';
@@ -35,7 +38,7 @@ const MANIFEST_PATH = 'ci/suites.json';
 const OS_CLASSES = ['windows', 'linux', 'macos'];
 const FILE_CAP = 3000;
 const CONTEXT = 'builder-ci';
-// 1.5.0: only the vendored ci-local tree needs a human (code-owner review, or --approved from the trusted caller).
+// 1.5.0 narrowed the gate to the vendored ci-local tree; 1.6.0 reads no reviews: --approved from the trusted caller is the only lift.
 // ci/suites.json, ci/scripts/** and .github/** are ungated here; a dropped suite is shown on the status instead.
 const GATED_PATHS = ['.standards/ci-local'];
 
@@ -215,6 +218,144 @@ function toolchainOf(manifest, osClass) {
 
 const recordKey = (tree, toolchain) => sha256(JSON.stringify({ tree, toolchain, ci_local_version: VERSION }));
 
+// ---------- test ids + log tail (1.7.0) ----------
+// Each suite attempt gets a fresh $CI_LOCAL_REPORTS dir. The suite's runners may write JUnit XML (*.xml), a Vitest JSON
+// report or a Playwright JSON report (*.json) there. A failed or retried suite then records, as OPTIONAL fields (schema
+// stays ci-record/1; verifiers ignore fields they do not know): failed_tests / flaky_tests [{id: "<file>::<title path>",
+// project?, error: one line}] capped at TEST_CAP (+ *_omitted count), and log_tail (last TAIL_LINES lines, redacted).
+// No report (or an unreadable one) = log_tail only. Paths are made repo-relative with '/' so hosts agree on ids.
+const TEST_CAP = 50; const ERR_CAP = 200; const TAIL_LINES = 80; const LINE_CAP = 500;
+// The secret-scan template's rules (a test keeps them in step) plus generic auth shapes.
+export const REDACT_RULES = [
+  ['private-key', /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g],
+  ['aws-access-key', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g],
+  ['github-token', /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{50,}\b/g],
+  ['slack-token', /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g],
+  ['google-api-key', /\bAIza[0-9A-Za-z_-]{35}\b/g],
+  ['stripe-live-key', /\b[sr]k_live_[0-9A-Za-z]{20,}\b/g],
+  ['npm-token', /\bnpm_[A-Za-z0-9]{36}\b/g],
+];
+const GENERIC_REDACT = [
+  [/\b((?:Bearer|Basic|token)\s+)(?!\[redacted)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[redacted]'],
+  [/\b((?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)\w*["']?\s*[=:]\s*)(?!\[redacted)("[^"]*"|'[^']*'|[^\s,;&]+)/gi, '$1[redacted]'],
+];
+export function redact(text) {
+  let s = String(text ?? '');
+  for (const [id, re] of REDACT_RULES) s = s.replace(re, `[redacted:${id}]`);
+  for (const [re, to] of GENERIC_REDACT) s = s.replace(re, to);
+  return s;
+}
+// eslint-disable-next-line no-control-regex
+const stripAnsi = (s) => String(s ?? '').replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007]*\u0007/g, '');
+const oneLine = (s) => {
+  const l = stripAnsi(s).split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? '';
+  const r = redact(l);
+  return r.length > ERR_CAP ? `${r.slice(0, ERR_CAP - 3)}...` : r;
+};
+export function logTail(log, lines = TAIL_LINES) {
+  const all = stripAnsi(log).replace(/\r\n?/g, '\n').split('\n');
+  while (all.length && !all[all.length - 1].trim()) all.pop();
+  // redact a wider window first, so a multi-line key that starts above the tail is still caught
+  const win = redact(all.slice(-lines * 5).join('\n')).split('\n');
+  return win.slice(-lines).map((l) => (l.length > LINE_CAP ? `${l.slice(0, LINE_CAP - 3)}...` : l)).join('\n');
+}
+
+const xmlDecode = (s) => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);/g, (m, e) => ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" })[e] ?? (e[1] === 'x' || e[1] === 'X' ? String.fromCodePoint(parseInt(e.slice(2), 16)) : String.fromCodePoint(parseInt(e.slice(1), 10))));
+const xmlAttrs = (s) => { const o = {}; for (const m of s.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) o[m[1]] = xmlDecode(m[2] ?? m[3]); return o; };
+// JUnit XML (Vitest, Playwright, pytest, nextest, ...): file = testcase file | classname | enclosing testsuite name.
+export function parseJUnit(text) {
+  const out = []; let suite = '';
+  for (const m of text.matchAll(/<testsuite\b([^>]*)>|<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    if (m[1] !== undefined) { suite = xmlAttrs(m[1]).name ?? ''; continue; }
+    const a = xmlAttrs(m[2]); const body = m[3] ?? '';
+    const f = body.match(/<(failure|error)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/);
+    const fa = f ? xmlAttrs(f[2]) : {};
+    const text2 = f ? xmlDecode((f[3] ?? '').replace(/<!\[CDATA\[|\]\]>/g, '')) : '';
+    out.push({ file: a.file ?? a.classname ?? suite, title: a.name ?? '', outcome: f ? 'failed' : /<skipped\b/.test(body) ? 'skipped' : 'passed', error: f ? (oneLine(text2) ? text2 : (fa.message || fa.type || f[1])) : null });
+  }
+  return out;
+}
+// Playwright JSON: suites[] (file suites) > suites[] (describe) > specs[] > tests[] (one per project) > results[].
+function parsePlaywright(j) {
+  const out = []; const root = j.config?.rootDir;
+  const walk = (s, titles) => {
+    for (const spec of s.specs ?? []) for (const t of spec.tests ?? []) {
+      const res = t.results ?? [];
+      const bad = res.find((r) => r.error && r.status !== 'passed') ?? res.find((r) => r.error || r.errors?.length);
+      const outcome = t.status === 'unexpected' ? 'failed' : t.status === 'flaky' ? 'flaky' : t.status === 'skipped' ? 'skipped' : 'passed';
+      const file = spec.file ?? s.file ?? '';
+      out.push({ file: root && file && !path.isAbsolute(file) ? path.join(root, file) : file, title: [...titles, spec.title].join(' > '), project: t.projectName || undefined, outcome, error: bad?.error?.message ?? bad?.error?.value ?? bad?.errors?.[0]?.message ?? null });
+    }
+    for (const c of s.suites ?? []) walk(c, [...titles, c.title]);
+  };
+  for (const s of j.suites ?? []) walk(s, []); // a top-level suite is the file: its title is not part of the id
+  return out;
+}
+// Vitest (Jest-shaped) JSON: testResults[] {name: abs file, status, message, assertionResults[]}.
+function parseVitestJson(j) {
+  const out = [];
+  for (const tr of j.testResults ?? []) {
+    const as = tr.assertionResults ?? [];
+    for (const a of as) out.push({ file: tr.name, title: [...(a.ancestorTitles ?? []), a.title].filter(Boolean).join(' > '), outcome: a.status === 'failed' ? 'failed' : a.status === 'passed' ? 'passed' : 'skipped', error: a.failureMessages?.find((x) => oneLine(x)) ?? null });
+    if (tr.status === 'failed' && !as.some((a) => a.status === 'failed')) out.push({ file: tr.name, title: '(file)', outcome: 'failed', error: tr.message ?? 'file failed' });
+  }
+  return out;
+}
+function relFile(file, roots) {
+  let f = String(file ?? '').replace(/\\/g, '/');
+  const fold = (x) => (process.platform === 'win32' ? x.toLowerCase() : x);
+  for (const r of roots) if (fold(f).startsWith(`${fold(r)}/`)) return f.slice(r.length + 1);
+  return f.replace(/^\.\//, '');
+}
+const walkFiles = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkFiles(path.join(d, e.name)) : [path.join(d, e.name)])) : []);
+// Read every report under dirs. Returns {reports, failed, flaky, passed:Set<key>} with entries {id, project?, error}.
+export function collectTests(dirs, cwd) {
+  const roots = [...new Set([cwd, realOr(cwd)].map((x) => x.replace(/\\/g, '/').replace(/\/$/, '')))];
+  const seen = new Map(); let reports = 0;
+  for (const f of dirs.flatMap(walkFiles).sort()) {
+    let cases = null;
+    try {
+      const text = fs.readFileSync(f, 'utf8');
+      if (f.endsWith('.xml')) cases = parseJUnit(text);
+      else if (f.endsWith('.json')) { const j = JSON.parse(text); cases = Array.isArray(j?.testResults) ? parseVitestJson(j) : Array.isArray(j?.suites) ? parsePlaywright(j) : null; }
+    } catch { cases = null; } // an unreadable report never breaks the record: the log tail still lands
+    if (!cases) continue;
+    reports++;
+    for (const c of cases) {
+      const id = `${relFile(c.file, roots)}::${c.title}`;
+      const key = `${id}\u0000${c.project ?? ''}`;
+      const prev = seen.get(key);
+      // the worse outcome wins when a test appears twice (two reporters, or a sharded run)
+      const rank = { failed: 3, flaky: 2, passed: 1, skipped: 0 };
+      if (!prev || rank[c.outcome] > rank[prev.outcome]) seen.set(key, { id, project: c.project, outcome: c.outcome, error: c.error });
+    }
+  }
+  const pick = (o) => [...seen.entries()].filter(([, v]) => v.outcome === o).map(([key, v]) => ({ key, id: v.id, ...(v.project ? { project: v.project } : {}), ...(v.error && oneLine(v.error) ? { error: oneLine(v.error) } : {}) }));
+  return { reports, failed: pick('failed'), flaky: pick('flaky'), passed: new Set(pick('passed').map((x) => x.key)) };
+}
+const capList = (list, name) => {
+  const out = {}; const uniq = [...new Map(list.map((x) => [x.key, x])).values()];
+  if (!uniq.length) return out;
+  out[name] = uniq.slice(0, TEST_CAP).map(({ key, ...rest }) => rest); // eslint-disable-line no-unused-vars
+  if (uniq.length > TEST_CAP) out[`${name}_omitted`] = uniq.length - TEST_CAP;
+  return out;
+};
+// The optional record fields for one suite. first/last = collectTests of attempt 1 / the last attempt; log = the log
+// of the attempt that matters (failed: the last; flaky: the first, the one that failed).
+export function testFields({ status, first, last, log }) {
+  const none = { reports: 0, failed: [], flaky: [], passed: new Set() };
+  first = first ?? none; last = last ?? first;
+  if (status === 'failed') {
+    const failed = last.reports ? last.failed : first.failed;
+    const lastFailed = new Set(failed.map((x) => x.key));
+    const healed = last.reports ? first.failed.filter((x) => !lastFailed.has(x.key) && last.passed.has(x.key)) : [];
+    return { ...capList(failed, 'failed_tests'), ...capList([...healed, ...last.flaky], 'flaky_tests'), log_tail: logTail(log) };
+  }
+  if (status === 'flaky') return { ...capList([...first.failed, ...last.flaky], 'flaky_tests'), log_tail: logTail(log) };
+  if (status === 'passed') return capList(last.flaky, 'flaky_tests'); // a runner-internal retry (Playwright retries)
+  return {};
+}
+
 // ---------- args ----------
 function parseArgs(argv) {
   const o = { _: [] };
@@ -311,18 +452,29 @@ function cmdRun(o) {
     const env = { ...process.env };
     for (let n = 0; n < (s.ports ?? 0); n++) env[`CI_PORT_BASE_${n}`] = String(20000 + (parseInt(tree.slice(0, 4), 16) % 300) * 100 + idx * 10 + n);
     const t0 = Date.now(); let log = ''; let ok = false; let attempts = 0;
+    const attemptLogs = []; const reportDirs = [];
     for (; attempts < 2 && !ok; attempts++) {
       ok = true;
+      const rdir = path.join(out, 'reports', s.id, String(attempts + 1));
+      fs.rmSync(rdir, { recursive: true, force: true }); fs.mkdirSync(rdir, { recursive: true });
+      reportDirs.push(rdir);
+      const aenv = { ...env, CI_LOCAL_REPORTS: rdir, CI_LOCAL_SUITE: s.id, CI_LOCAL_ATTEMPT: String(attempts + 1) };
+      let alog = '';
       for (const cmd of s.run) {
-        const r = run(cmd, [], { cwd, shell: true, env, timeout: (s.timeout_min ?? 30) * 60000 });
-        log += `$ ${cmd}\n${r.out}${r.err}\n[exit ${r.code}${r.timedOut ? ' timeout' : ''}]\n`;
+        const r = run(cmd, [], { cwd, shell: true, env: aenv, timeout: (s.timeout_min ?? 30) * 60000 });
+        alog += `$ ${cmd}\n${r.out}${r.err}\n[exit ${r.code}${r.timedOut ? ' timeout' : ''}]\n`;
         if (r.code !== 0) { ok = false; break; }
       }
+      attemptLogs.push(alog); log += alog;
     }
     rec.duration_s = Math.round((Date.now() - t0) / 100) / 10;
     rec.status = ok ? (attempts === 1 ? 'passed' : 'flaky') : 'failed';
     fs.writeFileSync(path.join(out, 'logs', `${s.id}.${osClass}.log`), log);
     rec.log_sha256 = sha256(log);
+    try {
+      const tests = reportDirs.map((d) => collectTests([d], cwd));
+      Object.assign(rec, testFields({ status: rec.status, first: tests[0], last: tests[tests.length - 1], log: rec.status === 'flaky' ? attemptLogs[0] : attemptLogs[attemptLogs.length - 1] }));
+    } catch (e) { if (rec.status !== 'passed') rec.log_tail = logTail(attemptLogs[attemptLogs.length - 1] ?? ''); process.stderr.write(`ci: warning: test ids for ${s.id}: ${e.message}\n`); }
     if (!ok && s.required) failed = true;
     if (!ok && !s.required) rec.status = 'failed';
   });
@@ -378,7 +530,8 @@ function readRef(cwd, ref) {
 }
 
 // Record files that an older commit on the ref carried and a later publish replaced (a host re-running writes the same
-// file name): { name, rec buffer, sig buffer }. verify counts a failing one: a red is never out-voted (ci-local 1.3.0).
+// file name): { name, rec buffer, sig buffer }. verify counts a failing one: in all-of mode a red is never out-voted
+// (ci-local 1.3.0); in any-mode it is non-blocking once any record passes (1.8.0).
 function replacedRecords(cwd, ref, tip) {
   const revs = gitTry(cwd, ['rev-list', ref]);
   if (!revs) return [];
@@ -474,7 +627,7 @@ export function verifyCore(o, cwd) {
   const mErr = validateManifest(head);
   if (mErr.length) { fail('manifest-invalid', mErr[0]); return done(); }
 
-  // fail closed when the vendored ci-local tree differs from the default branch (a code-owner review or --approved)
+  // fail closed when the vendored ci-local tree differs from the default branch (needs --approved)
   let defManifest = null;
   if (defRef) {
     try { defManifest = readManifestAt(cwd, defRef); } catch { /* a broken default manifest counts as absent */ }
@@ -482,9 +635,10 @@ export function verifyCore(o, cwd) {
     const dropped = (defManifest?.suites ?? []).map((s) => s.id).filter((id) => !kept.has(id));
     if (dropped.length) summary.suites_dropped = dropped;
     const diff = gitTry(cwd, ['diff', '--name-only', defRef, sha, '--', ...GATED_PATHS]);
-    if (diff && !o.approved) fail('manifest-changed', `differs from ${defRef}: ${diff.split('\n').slice(0, 3).join(', ')} (needs a code-owner review of this commit, or --approved from a trusted caller)`);
+    if (diff && !o.approved) fail('manifest-changed', `differs from ${defRef}: ${diff.split('\n').slice(0, 3).join(', ')} (needs --approved from the trusted caller)`);
   }
-  // os_required: "any" = every verified record counts, one passing record suffices; a list = all-of (each OS needs a record).
+  // os_required: "any" = every verified record counts, one passing record suffices (1.8.0: failing records are then
+  // non-blocking notes); a list = all-of (each OS needs a record, and any failing one is a fail).
   const osSpec = o.os ? [o.os] : (defManifest?.os_required ?? head.os_required);
   const anyMode = osSpec === 'any';
   summary.os_required = osSpec;
@@ -501,6 +655,8 @@ export function verifyCore(o, cwd) {
   const note = (code, detail) => summary.notes.push({ code, detail });
   // Rule (1.3.0): for the same tree and OS any failing verified record is a fail. A host re-running replaces its own
   // record file, so older ref commits are read too; only their FAILING records count (a replaced pass changes nothing).
+  // 1.8.0 (owner 2026-11-29, "no single os should be blocking"): in any-mode that holds only while no record passes;
+  // once one does, every failing record (another OS's, or a replaced one of the same OS) is a non-blocking note.
   const candidates = Object.keys(files).filter((n) => /^record\.[a-z]+(?:\.[A-Za-z0-9_-]+)?\.json$/.test(n)).sort().map((name) => ({ name, buf: files[name], sig: files[`${name}.sig`], replaced: false }));
   for (const h of replacedRecords(cwd, ref, files)) candidates.push({ ...h, replaced: true });
   for (const { name, buf, sig: sigBuf, replaced } of candidates) {
@@ -521,23 +677,42 @@ export function verifyCore(o, cwd) {
 
   // Records from OSes that do not count are ignored (any-mode: every OS counts).
   const usable = anyMode ? verified : verified.filter((r) => osSpec.includes(r.os));
-  for (const r of usable) summary.records.push({ os: r.os, signer: r.signer, host: r.host, outcome: r.outcome, created: r.created });
+  // 1.7.0: the failing / flaky test ids per suite (when the record has them), so another host can triage without the log
+  const idsBy = (r, f) => Object.fromEntries((r.suites ?? []).filter((s) => Array.isArray(s[f]) && s[f].length).map((s) => [s.id, s[f].map((t) => (t.project ? `${t.id} [${t.project}]` : t.id))]));
+  for (const r of usable) {
+    const ft = idsBy(r, 'failed_tests'); const fl = idsBy(r, 'flaky_tests');
+    summary.records.push({ os: r.os, signer: r.signer, host: r.host, outcome: r.outcome, created: r.created, ...(Object.keys(ft).length ? { failed_tests: ft } : {}), ...(Object.keys(fl).length ? { flaky_tests: fl } : {}) });
+  }
   const missing = anyMode ? [] : osSpec.filter((x) => !usable.some((r) => r.os === x));
   if (!usable.length && !missing.length) waiting.push('no usable record yet');
-  for (const r of usable) if (r.outcome !== 'pass') fail('record-failed', `${r.os}: ${r.reason ?? 'outcome fail'}${r.replaced ? ' (replaced by a later record; a failing record for the tree is never out-voted)' : ''}`);
+  // 1.8.0 any-mode: with at least one passing record, failing records are notes and the suite checks read passes only
+  const passing = usable.filter((r) => r.outcome === 'pass');
+  const nonBlocking = anyMode && passing.length > 0;
+  const gating = nonBlocking ? passing : usable;
+  for (const r of usable.filter((x) => x.outcome !== 'pass')) {
+    const why = `${r.os}: ${r.reason ?? 'outcome fail'}`;
+    if (!nonBlocking) { fail('record-failed', `${why}${r.replaced ? ' (replaced by a later record; a failing record for the tree is never out-voted)' : ''}`); continue; }
+    const ft = idsBy(r, 'failed_tests');
+    summary.notes.push({ code: 'record-failed-nonblocking', detail: `${why}${r.replaced ? ' (replaced by a later record)' : ''}; non-blocking: ${passing.map((x) => x.os).join(', ')} passed`, os: r.os, signer: r.signer, reason: r.reason ?? 'outcome fail', failed_suites: (r.suites ?? []).filter((x) => x.status === 'failed').map((x) => x.id), ...(Object.keys(ft).length ? { failed_tests: ft } : {}), ...(r.replaced ? { replaced: true } : {}) });
+  }
   for (const s of head.suites.filter((x) => x.required)) {
-    const sts = usable.map((r) => ({ os: r.os, st: r.suites?.find((x) => x.id === s.id)?.status }));
+    const sts = gating.map((r) => ({ os: r.os, st: r.suites?.find((x) => x.id === s.id)?.status }));
     const failedOn = sts.find((x) => x.st === 'failed');
     if (failedOn) { fail('suite-failed', `${s.id} failed on ${failedOn.os}`); continue; }
     // skipped:os is only honest on a host the suite excludes
     const abuse = sts.find((x) => x.st === 'skipped:os' && ((s.os ?? 'any') === 'any' || s.os === x.os));
     if (abuse) { fail('skipped-os-abuse', `${s.id} was skipped:os on a ${abuse.os} record, but the suite includes ${abuse.os}`); continue; }
-    if (!usable.length) continue;
+    if (!gating.length) continue;
     if (sts.some((x) => x.st === 'passed' || x.st === 'flaky')) continue;
     const bad = sts.find((x) => x.st === undefined); if (bad) { fail('suite-missing', `${s.id} absent from the ${bad.os} record`); continue; }
     const selected = suiteSelected(s, changed);
     const allPresent = (s.if_exists ?? []).every((p) => git(cwd, ['cat-file', '-e', `${sha}:${p}`]).code === 0);
-    if (sts.every((x) => x.st === 'skipped:os')) waiting.push(`${s.id}: needs a ${s.os} host`);
+    if (sts.every((x) => x.st === 'skipped:os')) {
+      // an OS-bound suite no passing record could run, and that failed on its own OS's (non-blocking) record, is red
+      const ranRed = usable.find((r) => r.outcome !== 'pass' && r.suites?.find((x) => x.id === s.id)?.status === 'failed');
+      if (ranRed) fail('suite-failed', `${s.id} failed on ${ranRed.os} (no passing record runs it)`);
+      else waiting.push(`${s.id}: needs a ${s.os} host`);
+    }
     else if (sts.some((x) => x.st === 'skipped:path') && selected) fail('skipped-path-abuse', `${s.id} was skipped by path but the diff selects it`);
     else if (sts.some((x) => x.st === 'skipped:absent') && allPresent) fail('skipped-absent-abuse', `${s.id} was skipped for absent files that exist at the head`);
     else if (!sts.some((x) => x.st === 'skipped:path' || x.st === 'skipped:absent')) fail('suite-missing', `${s.id}: ${sts.map((x) => `${x.os}=${x.st}`).join(' ')}`);
@@ -556,80 +731,24 @@ function cmdVerify(o) {
   return { exit: verdict === 'pass' ? 0 : verdict === 'fail' ? 1 : 2, result };
 }
 
-// ---------- owner approval (1.4.0, narrowed in 1.5.0) ----------
-// A change under .standards/ci-local/ is approved when an open PR whose head is this commit carries an
-// APPROVED review ON THIS COMMIT from a code owner of every changed path. Owners come from CODEOWNERS on the DEFAULT
-// branch, so a PR cannot name its own approver; only user owners (@login) count, never teams or emails.
-const CODEOWNERS_PATHS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
-
-function ownerPatternRegex(p) {
-  const anchored = p.startsWith('/') || p.replace(/\/$/, '').includes('/');
-  let s = p.replace(/^\//, '');
-  if (s.endsWith('/')) s += '**';
-  let re = '';
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c === '*' && s[i + 1] === '*') {
-      if (s[i + 2] === '/') { re += '(?:.*/)?'; i += 2; } else { re += '.*'; i += 1; }
-    } else if (c === '*') re += '[^/]*';
-    else if (c === '?') re += '[^/]';
-    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp(`^${anchored ? '' : '(?:.*/)?'}${re}(?:/.*)?$`);
-}
-
-/** CODEOWNERS text -> [{ re, owners }] in file order (the last matching rule wins). */
-export function codeownersRules(text) {
-  const rules = [];
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/(^|\s)#.*$/, '').trim();
-    if (!line) continue;
-    const [pattern, ...owners] = line.split(/\s+/);
-    rules.push({ re: ownerPatternRegex(pattern), owners });
-  }
-  return rules;
-}
-
-/** The user logins (lowercase, no @) that own `file`; teams and emails are dropped. */
-export function userOwnersOf(rules, file) {
-  let owners = [];
-  for (const r of rules) if (r.re.test(file)) owners = r.owners;
-  return owners.filter((o) => /^@[A-Za-z0-9-]+$/.test(o)).map((o) => o.slice(1).toLowerCase());
-}
-
-async function ownerApproval({ cwd, repo, sha, defRef, files, apiBase, token }) {
-  const text = CODEOWNERS_PATHS.map((p) => gitTry(cwd, ['show', `${defRef}:${p}`])).find(Boolean);
-  if (!text) return { approved: false, why: `no CODEOWNERS on ${defRef}` };
-  const rules = codeownersRules(text);
-  const need = files.map((f) => ({ f, owners: userOwnersOf(rules, f) }));
-  const unowned = need.find((x) => !x.owners.length);
-  if (unowned) return { approved: false, why: `${unowned.f} has no user code owner on ${defRef}` };
-  const get = async (u) => {
-    const res = await fetch(`${apiBase}${u}`, { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': `ci-local/${VERSION}` } });
-    if (!res.ok) throw new CiError('github-read-failed', `GET ${u}: HTTP ${res.status}`);
-    return res.json();
-  };
-  const pulls = (await get(`/repos/${repo}/commits/${sha}/pulls`)).filter((p) => p.state === 'open' && p.head?.sha === sha);
-  for (const p of pulls) {
-    const latest = new Map();
-    for (const rv of await get(`/repos/${repo}/pulls/${p.number}/reviews?per_page=100`)) {
-      const login = rv.user?.login?.toLowerCase();
-      if (login && rv.state !== 'COMMENTED') latest.set(login, rv);
-    }
-    const approvers = [...latest].filter(([, rv]) => rv.state === 'APPROVED' && rv.commit_id === sha).map(([l]) => l);
-    if (need.every((x) => x.owners.some((o) => approvers.includes(o)))) {
-      return { approved: true, pr: p.number, by: approvers.filter((a) => need.some((x) => x.owners.includes(a))) };
-    }
-  }
-  return { approved: false, why: pulls.length ? 'no code-owner approval on this commit' : 'no open PR has this commit as its head' };
-}
-
 // ---------- status ----------
-export function statusRequest({ repo, sha, verdict, reasons, missing, waiting = [], tree, apiBase, targetUrl, suitesDropped = [] }) {
+// 1.8.0: "pass (windows failed: a, b; linux failed: setup-failed: x)" when any-mode non-blocking failures exist
+export function nonBlockingSummary(notes = []) {
+  const byOs = new Map();
+  for (const n of notes.filter((x) => x.code === 'record-failed-nonblocking')) {
+    const items = byOs.get(n.os) ?? [];
+    for (const i of n.failed_suites?.length ? n.failed_suites : [n.reason]) if (!items.includes(i)) items.push(i);
+    byOs.set(n.os, items);
+  }
+  return [...byOs].map(([o, items]) => `${o} failed: ${items.join(', ')}`).join('; ');
+}
+
+export function statusRequest({ repo, sha, verdict, reasons, missing, waiting = [], tree, apiBase, targetUrl, suitesDropped = [], notes = [] }) {
   const state = { pass: 'success', pending: 'pending', fail: 'failure' }[verdict];
   const suffix = suitesDropped.length ? `; suites dropped: ${suitesDropped.join(', ')}` : '';
   const fit = (d, s) => (d.length + s.length > 140 ? `${d.slice(0, Math.max(0, 137 - s.length))}...` : d) + s;
-  const desc = verdict === 'pass' ? 'signed records verified' : verdict === 'pending' ? (missing.length ? `waiting for ${missing.join(', ')} record` : waiting[0]) : `${reasons[0].code}: ${reasons[0].detail}`;
+  const nb = nonBlockingSummary(notes);
+  const desc = verdict === 'pass' ? (nb ? `pass (${nb})` : 'signed records verified') : verdict === 'pending' ? (missing.length ? `waiting for ${missing.join(', ')} record` : waiting[0]) : `${reasons[0].code}: ${reasons[0].detail}`;
   return {
     method: 'POST',
     url: `${apiBase}/repos/${repo}/statuses/${sha}`,
@@ -648,22 +767,15 @@ async function cmdStatus(o) {
   }
   const apiBase = (o['api-base'] ?? process.env.CI_GITHUB_API ?? 'https://api.github.com').replace(/\/$/, '');
   const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
-  let v = verifyCore(o, cwd);
-  let approval = null;
-  if (!o.approved && token && v.reasons.some((r) => r.code === 'manifest-changed')) {
-    const defRef = v.summary.default_branch;
-    const files = (gitTry(cwd, ['diff', '--name-only', defRef, v.sha, '--', ...GATED_PATHS]) ?? '').split('\n').filter(Boolean);
-    approval = await ownerApproval({ cwd, repo, sha: v.sha, defRef, files, apiBase, token });
-    if (approval.approved) v = verifyCore({ ...o, approved: true }, cwd);
-  }
+  const v = verifyCore(o, cwd);
   const verdict = verdictOf(v);
-  const req = statusRequest({ repo, sha: v.sha, verdict, reasons: v.reasons, missing: v.pending ?? [], waiting: v.waiting, tree: v.tree, apiBase, targetUrl: o['target-url'], suitesDropped: v.summary.suites_dropped ?? [] });
-  if (o['dry-run']) return { exit: 0, result: { dry_run: true, verdict, request: req, ...(approval ? { manifest_approval: approval } : {}) } };
+  const req = statusRequest({ repo, sha: v.sha, verdict, reasons: v.reasons, missing: v.pending ?? [], waiting: v.waiting, tree: v.tree, apiBase, targetUrl: o['target-url'], suitesDropped: v.summary.suites_dropped ?? [], notes: v.summary.notes });
+  if (o['dry-run']) return { exit: 0, result: { dry_run: true, verdict, request: req } };
   if (!token) throw new CiError('no-token', 'status needs GH_TOKEN (or GITHUB_TOKEN) in the environment');
   const res = await fetch(req.url, { method: 'POST', headers: { ...req.headers, Authorization: `Bearer ${token}` }, body: JSON.stringify(req.body) });
   const text = await res.text();
   if (!res.ok) throw new CiError('status-post-failed', `HTTP ${res.status}: ${text.slice(0, 200)}`);
-  return { exit: 0, result: { posted: true, http: res.status, verdict, request: req, ...(approval ? { manifest_approval: approval } : {}) } };
+  return { exit: 0, result: { posted: true, http: res.status, verdict, request: req } };
 }
 
 // ---------- check-manifest ----------
@@ -720,7 +832,7 @@ export async function main(argv) {
   }
 }
 function humanLine(verb, r) {
-  if (verb === 'verify') return `verify: ${r.verdict}${r.reasons.length ? ` (${r.reasons.map((x) => `${x.code}: ${x.detail}`).join('; ')})` : r.verdict === 'pending' ? ` (${r.missing_os.length ? `waiting for ${r.missing_os.join(', ')}` : r.waiting.join('; ')})` : ''}${r.notes?.length ? ` [ignored: ${r.notes.map((x) => x.code).join(', ')}]` : ''}`;
+  if (verb === 'verify') return `verify: ${r.verdict}${r.reasons.length ? ` (${r.reasons.map((x) => `${x.code}: ${x.detail}`).join('; ')})` : r.verdict === 'pending' ? ` (${r.missing_os.length ? `waiting for ${r.missing_os.join(', ')}` : r.waiting.join('; ')})` : ''}${nonBlockingSummary(r.notes) ? ` [non-blocking: ${nonBlockingSummary(r.notes)}]` : ''}${r.notes?.some((x) => x.code !== 'record-failed-nonblocking') ? ` [ignored: ${r.notes.filter((x) => x.code !== 'record-failed-nonblocking').map((x) => x.code).join(', ')}]` : ''}`;
   if (verb === 'check-manifest') return r.findings.length ? r.findings.join('\n') : 'ci-local manifest ok';
   if (verb === 'run' && r.preflight) return `run --preflight: capable on ${r.os}`;
   if (verb === 'run') return `run: ${r.reuse ? 'reuse ' : ''}${r.outcome}${r.reason ? ` (${r.reason})` : ''} ${r.record}`;
