@@ -1,0 +1,53 @@
+{
+  "schema": "ci-record/1",
+  "key": "3a306cc5b6dad6231c0661cdbbbb13604265a39e22738023a2ab4d022305291a",
+  "tree": "a22d98bf31aa060eded6851d6705508da59faf57",
+  "commit": "7826967814712170c22e5de14c322ffe328be6ff",
+  "base": "2159da82e0d7aaf625b34af64d035031843c829d",
+  "ci_local_version": "1.5.0",
+  "toolchain": {
+    "os": "windows",
+    "arch": "x64",
+    "probes": {
+      "node": "26.7.0",
+      "go": "1.26.2"
+    }
+  },
+  "manifest_sha256": "8025df262649dff69e731a2ceeb234c843766f755675e11079f01da12594458f",
+  "os": "windows",
+  "host": "DESKTOP-E3QEBQB",
+  "signer": "hermes@win1",
+  "created": "2026-12-05T20:29:46Z",
+  "outcome": "pass",
+  "reason": null,
+  "suites": [
+    {
+      "id": "append-only",
+      "required": true,
+      "status": "passed",
+      "duration_s": 0.1,
+      "log_sha256": "9552ce143d8e71532bb6094b5de92bcb09369b450af116865c00cd28230ac5c5"
+    },
+    {
+      "id": "kit-sums",
+      "required": true,
+      "status": "passed",
+      "duration_s": 5.3,
+      "log_sha256": "847af77ee15e8a8530dd6ee6d027ea6b6083910063cc3fdb0ba49b90e7383a92"
+    },
+    {
+      "id": "unit",
+      "required": true,
+      "status": "passed",
+      "duration_s": 176,
+      "log_sha256": "747b35bc4de04102f2906619646bd5df999144dc061edd77922e5e0f7bdc3bdf"
+    },
+    {
+      "id": "fixture-sync",
+      "required": true,
+      "status": "passed",
+      "duration_s": 804.7,
+      "log_sha256": "8a84295e80c671b3ebdd9d228c6043f50da05e8936c7c55594cfd94ae1d5a6bd"
+    }
+  ]
+}
