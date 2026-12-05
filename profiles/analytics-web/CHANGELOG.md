@@ -1,5 +1,9 @@
 # analytics-web
 
+## 1.0.2
+
+- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
+
 Tier-1 user-side analytics (GA4, with GSC and Bing WMT beside it) for every web property (spec: wiki
 `projects/spec--analytics-standard.md`). One follower-owned `analytics.plan.json`; `lint.mjs` rules A1-A8; a zero-dep
 `track.mjs` sink (host gate, Consent Mode v2 defaults, URL allowlist). Pairs with base.

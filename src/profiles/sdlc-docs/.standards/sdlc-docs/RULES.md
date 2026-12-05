@@ -1,10 +1,10 @@
 # sdlc-docs rules (vendored from HelloHowAreYouHaveANiceDay/standards; do not edit)
 
-Read before implementing a task tied to a spec, changing docs of record or proposing a scope/architecture decision. Read the issue body, the repo's AGENTS.md, then the cited spec's TL;DR, Decided, assigned ACs and Risks/Out before editing.
+Read before implementing a task tied to a spec, changing docs of record or proposing a scope/architecture decision. Read the issue body, the repo's AGENTS.md, then the cited spec's TL;DR, Decided, assigned ACs and Risks/Out before editing. Before drafting an issue, PR or factory handoff, read [writing.md](writing.md); [examples](writing-examples.md) are optional.
 
 ## Binding WHAT versus discretionary HOW
 
-- Tasks are Linear DIM issues citing `Spec: docs/specs/NNNN-slug.md@vN (AC ids)`. Specs live in `docs/specs/`; append-only post-approval decisions in `docs/decisions/`. Current state is spec front matter plus git log/tags plus Linear, not STATUS.md.
+- Tasks use the repo's configured tracker and preserve its required `Spec: docs/specs/NNNN-slug.md@vN (AC ids)` references; use `none (<reason>)` only where that workflow permits it. Specs live in `docs/specs/`; append-only post-approval decisions in `docs/decisions/`. Current state is spec front matter plus git log/tags plus the configured tracker, not STATUS.md.
 - Decided, ACs and Out are binding; Out items are hard no-gos. How it works is guidance. HOW may split, merge or reorder scopes, refactor or deviate with a one-line reason recorded for the PR body.
 - WHAT changes (changing or cutting a [must] AC, a Decided item or an Out item) require the issue to be human-blocked; do not guess. In a factory worker result, report the block and needed owner decision to the coordinator instead of taking issue/codehost actions yourself.
 - Never self-approve: never set a spec to approved, change appetite or edit an approved spec's body. Discovered work needs a new issue citing the same spec; workers return that finding for coordinator handling, not permission to expand their task.

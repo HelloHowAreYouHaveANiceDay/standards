@@ -1,5 +1,9 @@
 # sdlc-docs
 
+## 1.2.0
+
+- Ship a local issue/PR writing guide, optional examples and copy-if-absent GitHub templates. Refresh the managed AGENTS writing/handoff instruction; respect the configured tracker and headless factory permissions. Add local SDLC decision rules; R1-R5 remain unchanged.
+
 The SDLC document standard (spec `_design-sdlc-docs/SPEC-v4.md`, section 3) as a kit profile: templates for README.md,
 AGENTS.md (with the `kit:sdlc-docs` block), the CLAUDE.md shim, a spec and an ADR, plus one zero-dependency checker,
 `docs.mjs`, with five rules (R1 files, R2 front matter, R3 status, R4 ids, R5 approved specs). Pairs with base.

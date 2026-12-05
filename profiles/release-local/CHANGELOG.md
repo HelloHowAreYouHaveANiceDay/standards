@@ -1,5 +1,9 @@
 # release-local
 
+## 1.0.1
+
+- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
+
 Release and deploy runner for the harness host (spec `_design-ci/spec-builder-side-ci.v5.md` 13.6, slice R1): the vendored,
 zero-dependency `.standards/release-local/release.mjs`, driven by the repo-owned `ci/release.json` and `ci/deploy.json`.
 No forge compute. Needs `ci-local` vendored beside it (the gate is its `ci verify`).

@@ -35,3 +35,22 @@ test('refresh reaches existing workers without replacing local templates or work
   scaffold(root);
   assert.equal(read(path.join(root, 'AGENTS.md')), after);
 });
+
+test('released profile delivers guide and templates through real sync plus scaffold', async () => {
+  const { plan, apply, kitSource } = await import('../sync.mjs');
+  const root = tmpdir('writing-release-');
+  const manifest = { profiles: { base: '1.0.0', 'sdlc-docs': '1.2.0' } };
+  const p = await plan(root, manifest, kitSource(KIT_ROOT));
+  apply(root, p, manifest);
+  const { pathToFileURL } = await import('node:url');
+  const local = await import(pathToFileURL(path.join(root, '.standards/sdlc-docs/docs.mjs')).href);
+  local.scaffold(root);
+  assert.match(read(path.join(root, 'AGENTS.md')), /Before writing an issue or PR/);
+  const guide = path.join(root, '.standards/sdlc-docs/writing.md');
+  assert.equal(read(guide), read(path.join(std, 'writing.md')));
+  assert.match(read(path.join(root, '.standards/sdlc-docs/RULES.md')), /\[writing\.md\]\(writing\.md\)/);
+  assert.match(read(path.join(root, '.github/ISSUE_TEMPLATE/task.md')), /## Owned paths/);
+  assert.match(read(path.join(root, '.github/PULL_REQUEST_TEMPLATE.md')), /## Verification/);
+  const { verifyLocks } = await import(pathToFileURL(path.join(root, '.standards/check.mjs')).href);
+  assert.deepEqual(verifyLocks(root).failures, []);
+});
