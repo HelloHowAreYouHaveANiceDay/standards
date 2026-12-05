@@ -39,7 +39,7 @@ test('refresh reaches existing workers without replacing local templates or work
 test('released profile delivers guide and templates through real sync plus scaffold', async () => {
   const { plan, apply, kitSource } = await import('../sync.mjs');
   const root = tmpdir('writing-release-');
-  const manifest = { profiles: { base: '1.0.0', 'sdlc-docs': '1.2.0' } };
+  const manifest = { profiles: { base: '1.0.1', 'sdlc-docs': '1.2.0' } };
   const p = await plan(root, manifest, kitSource(KIT_ROOT));
   apply(root, p, manifest);
   const { pathToFileURL } = await import('node:url');
