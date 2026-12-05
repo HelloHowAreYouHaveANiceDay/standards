@@ -1,8 +1,10 @@
 # sdlc-docs rules (vendored from HelloHowAreYouHaveANiceDay/standards; do not edit)
 
-Read before drafting an issue, PR or factory handoff; implementing a spec task; changing docs of record; or proposing a scope/architecture decision.
+Read before drafting an issue, PR or factory handoff; implementing/reviewing/testing a spec task; changing docs of record; or proposing a scope/architecture decision.
 
 Read the issue body, the repo's AGENTS.md, then the cited spec's TL;DR, Decided, assigned ACs and Risks/Out before editing. Before drafting an issue, PR or factory handoff, read [writing.md](writing.md); [examples](writing-examples.md) are optional.
+
+For implementation or review, read [testing.md](testing.md): behavior-based evidence, test-first slices, no test-per-function or coverage quota. Existing CI and approval gates still apply.
 
 ## Binding WHAT versus discretionary HOW
 
