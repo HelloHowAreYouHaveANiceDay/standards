@@ -6,7 +6,7 @@ Build from acceptance criteria. Test behavior, not implementation. Prove it work
 
 ## Adoption
 
-Upgrade the follower to `sdlc-docs@1.2.2` or later, then explicitly run `node .standards/sdlc-docs/docs.mjs --scaffold` to refresh its managed AGENTS retrieval instruction. Inspect the local guide, managed block and preserved repo-specific commands/notes. Existing templates are not overwritten. Keep runtime CI, suite manifests, signing and approval gates unchanged.
+Upgrade the follower to `sdlc-docs@1.2.3` or later, then explicitly run `node .standards/sdlc-docs/docs.mjs --scaffold` to refresh its managed AGENTS retrieval instruction. Inspect the local guide, managed block and preserved repo-specific commands/notes. Existing templates are not overwritten. Keep runtime CI, suite manifests, signing and approval gates unchanged.
 
 Factory built-in prompts must carry the short discipline too; config prompt overrides need separate inspection. A profile release or prompt PR is not follower adoption, a running-binary update or proof of model compliance. Verify those separately. Existing suites are pruned opportunistically or in targeted audits, not by fleet-wide deletion quotas.
 
