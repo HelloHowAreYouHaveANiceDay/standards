@@ -1,5 +1,9 @@
 # sdlc-docs
 
+## 1.2.2
+
+- Ship concise spec-driven testing policy and local implementation/review retrieval triggers. Clarify behavior-based evidence and brief result reporting; no checker, CI, permissions or approval changes. Prior releases remain byte-identical.
+
 ## 1.2.1
 
 - Put issue/PR/factory-handoff triggers within the context index scope budget. Clarify coordinator-bound blocked/discovered-work notes for headless workers. Use explicit issue-template placeholders without trailing whitespace; no checker behavior change. 1.2.0 remains byte-identical.
