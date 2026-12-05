@@ -1,5 +1,7 @@
 # Fable review disposition: two-factory SDLC
 
+Historical record for revision 2. The owner subsequently requested simplification rather than another Fable pass. The current operating model and [Opus simplification review](two-factory-sdlc-opus.md) supersede the implementation-heavy recommendations below; they are not outstanding requirements.
+
 Reviewed original head: `9263a2bd75ea05b7116b20ecbf505e6acc56e38f`.
 
 Reviewer model: `claude-fable-5-2`, confirmed by CLI `modelUsage`. The independent pass reviewed the full numbered proposal without source tools. [Original findings and maintainer triage](https://github.com/HelloHowAreYouHaveANiceDay/standards/pull/82#issuecomment-7430878104) remain the unchanged review record. This file records how revision 2 responds; it is not a second Fable approval.
