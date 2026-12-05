@@ -1,148 +1,145 @@
 # Two-factory SDLC: planning-to-delivery contract
 
-Status: proposal for design review; not an implemented lifecycle or approved policy.
+Status: proposal, revision 2 after Fable review; not approved policy or an implemented lifecycle.
 
 ## Decision in one paragraph
 
-Keep the diagram's separation: user intent and durable knowledge inform agents; agents and their subagents plan; GitHub issues are the durable handoff; the Mac and Windows factories implement; PRs return reviewable changes. Complete that model with explicit admission, recovery and delivery verification. Use the concise issue/PR writing standard rather than a competing template. The goal is valuable, independently executable work, not permanently busy workers.
+Keep the diagram's boundary: user intent and durable knowledge inform planning agents; GitHub issues carry self-contained contracts; the Mac and Windows factories implement; PRs return reviewable changes. Add explicit admission authority, recoverable blocks and owned delivery obligations. Reuse the concise issue/PR standard and existing intake parser. Do not add a second queue, mandatory human review of every task, a signature system, a dashboard or a measurement state machine. The goal is valuable executable work, not permanently busy workers.
 
-## Diagram interpretation and changes
+## Diagram and authority
 
-The supplied diagram shows User -> Slack <-> Agent, User -> Wiki, Wiki -> Agent and Subagents, Agent -> Subagents, Agent/Subagents -> GitHub Issues, Issues -> Factory, and Factory -> Pull Requests. Subagents also have a direct PR route, and PRs feed back to the user.
+The supplied diagram shows User -> Slack <-> Agent, User -> Wiki, Wiki -> Agent/Subagents, Agent -> Subagents, Agent/Subagents -> GitHub Issues, Issues -> Factory, Factory -> PRs, and PRs -> User. Subagents also have a direct PR route.
 
-Retain those routes with these qualifications:
-
-- Expand Host into two instances: Mac and Windows, each with its own agent, subagents and Factory 1.0. GitHub and the planning record are shared logical services, not two independent product plans.
-- Mark the Agent/Subagent -> Issue edge as planning publication, not execution authorization. Add an admission boundary before either factory may claim work.
-- Distinguish planning subagents from factory author/judge/resolver workers. The latter are execution internals, not another planning authority.
-- Label the direct Subagent -> PR edge as an explicit exception: design/doc work, discovery artifacts, urgent hotfix or owner-directed direct implementation. Direct implementation still needs an issue/reference, independent verification and the same approval gates. It must not race an active factory task.
-- Add Factory -> Issue status/evidence, and Hold -> accountable planner/operator. A one-way issue-to-factory arrow hides recovery.
-- Extend PR -> merge -> deploy -> verify -> user/planning feedback. PR creation is not delivery. Reusable decisions return to the appropriate wiki/spec; ephemeral status stays in GitHub/the factory record.
-- Slack is an interaction and notification channel, not the sole repository of acceptance, approval or blocking decisions.
-
-Conceptual flow (not a new service topology):
+Expand Host into Mac and Windows instances sharing GitHub and the planning record. Keep one configured factory per repo, with no work stealing. Distinguish planning subagents from factory author/judge/resolver workers. Add these labeled boundaries:
 
 ```text
-User + Wiki -> Agent / planning subagents -> Draft issue
-                                      -> admission -> Ready
-                                                     |
-                                           configured host factory
-                                                     |
-                                                PR + CI
-                                                     |
-                                       review / approval -> merged
-                                                     |
-                                          deploy -> verify -> feedback
-                                                     |
-                                              later measurement
+User + Wiki -> planner / planning subagents -> Draft issue
+              planner attestation + mechanical preflight -> Admitted
+              configured host rechecks dynamic conditions -> factory
+              PR + CI -> review/approval -> merged
+              delivery owner -> deployed -> acceptance verified -> feedback
 
-Hold / handback -> planner | operator | named human -> re-admission
+Hold / handback -> planner | host operator | authorized human -> re-admission
+Direct PR -> non-runnable issue + exclusive handoff + independent verifier
 ```
 
-## Sources of truth and roles
+- The **planner of record**, named on the issue, owns outcome, decomposition, issue quality and admission. Either host's coordinating agent may plan; there is one accountable planner per issue, not one global planning daemon. Planning subagents may publish Draft issues, but only the planner of record authorizes them.
+- The planner may self-admit after mechanical preflight passes and it attests checkable acceptance and resolved planning decisions. This is intentional separation of responsibilities, not a requirement for different people. Existing protected decisions still need their authorized human.
+- The **factory orchestrator**, not the planning agent, owns execution scheduling and PR publication from supported worker evidence. Workers choose implementation within the admitted contract. They need neither wiki access nor Slack archaeology.
+- **haus** owns Mac operations and **tot** owns Windows operations. They route requirement questions to the named planner and protected decisions to an authorized human. Transfer of issue ownership must be explicit.
+- Slack is an interaction/notification channel. Durable acceptance, approvals and recovery decisions must be linked from GitHub. Wiki/program/roadmap pages hold durable planning rationale, not factory runtime state.
 
-- Wiki/program/roadmap: outcomes, priority rationale, durable knowledge and planning links. Never a hidden runtime dependency of workers.
-- Target-repo spec/ADR: binding architecture and behavior, versioned with code where required.
-- GitHub issue: self-contained delivery contract, dependencies, responsible planner and execution authorization.
-- Factory config: authoritative repo-to-host routing, capacity and supported execution policy. Do not maintain an independent host map in issue prose.
-- Factory record: execution state, attempts, reasons and evidence. Mirror useful status into GitHub; do not pretend labels fully describe it.
-- PR/CI: exact change and head-specific verification. Deployment record: deployed revision/environment and read-back evidence.
+Factory config is the routing/capacity authority. Factory records describe attempts and execution state; GitHub holds the contract and cross-host-visible delivery evidence. Specs/ADRs in target repos supply binding decisions. Labels are views, not proof of validation or production delivery.
 
-The coordinating agent owns planning quality and issue maintenance. Subagents may investigate, review and propose bounded slices; the coordinator resolves conflicting proposals and publishes/reconciles them. Each host's operator owns infrastructure recovery. Factories own implementation choices within the admitted contract, independent review and supported code-host actions. Existing human approval rules remain unchanged. A planner may be an agent; this design does not add a mandatory human sign-off to every task.
+## Planning and writing
 
-## Planning and the shortest sufficient contract
+Plan independently demonstrable outcomes, not patches or file-count quotas. Establish feasibility, dependencies, supported tooling and bounded edit scope. Keep unresolved product/security/architecture choices out of implementation-ready work. Do not prescribe implementation unless a binding constraint requires it.
 
-Plan outcomes, not patches. Investigate enough to establish feasibility, dependencies, supported tooling and a bounded edit scope. Split by independently demonstrable behavior, not arbitrary file counts. Keep unresolved product/security/architecture choices out of implementation-ready work. Workers choose the implementation unless a decision is binding.
+Use the writing standard's exact `## Why`, `## Owned paths`, `## Acceptance` and `Spec:` fields. Essential rationale, boundaries and checks stay inline; linked specs supplement them. Bugs add reproduction and expected/actual behavior. Growth work adds metric, known baseline, observation window and read-back owner. Add other fields only when material; this design is not a new issue template.
 
-Use the writing standard's existing `## Why`, `## Owned paths`, `## Acceptance` and `Spec:` structure. Preserve exact parser headings. Essential context must be inline; linked specs add detail rather than replace the handoff. Add only material dependencies, non-goals, constraints, risk/approval and deployment information. Bugs include reproduction and expected/actual behavior. Growth work includes metric, known baseline, observation window and read-back owner. Do not paste this design into every issue.
+Keep one parseable dependency representation and use its references in prose, not a second maintained list. GitHub's repository-qualified issue identity already identifies work. Operational metadata adds only planner, admission/contract revision and delivery ownership where policy does not resolve it. No separate routing revision or signature mechanism is required by this proposal.
 
-Operational metadata should be compact and machine-readable when tooling is introduced: planner, stable issue identity, routing/config revision, dependencies, admission status and contract revision. Choose its exact storage/schema in the implementation spec; do not invent unsupported factory result fields now. Derive default deploy/verifier owners from repo policy; name overrides only when needed.
+Unknown paths require bounded discovery, not an unconstrained wildcard. Either establish justified directory scope in planning or create a separate discovery task naming the question, limits and deliverable. The default is an issue through factory admission where the host supports that discovery. A direct discovery PR is an explicit exception under the direct-work rule below. Discovery completion means evidence/plan/probe delivered, not the product change shipped.
 
-Unknown paths are not permission to use an unconstrained wildcard. Either identify a justified bounded directory during planning or file a separate discovery task with a question, limits and an evidence deliverable. Discovery is valid work, but its result is a plan/spec/probe, not a claim that the product change shipped. Any future dynamic scope expansion needs explicit protocol support and re-admission.
+For new files, the planner declares creation intent within the existing scope description; no new Owned paths syntax. Mechanical preflight validates path containment and the nearest existing ancestor, not file existence alone. Planned nested directories are allowed. An absent path without explained creation intent is returned for clarification, not repaired by widening scope.
 
-## Admission: authorization is separate from selection
+## Lifecycle and admission
 
-Proposed logical stages:
+Use **Admitted** for the logical authorization, to distinguish it from the existing factory's runnable bucket named Ready. Proposed representation and writers:
 
-```text
-Draft -> Planned -> Ready -> Active -> PR review -> Merged -> Deployed -> Verified
-                     |        |
-                     +------> Blocked -> corrected contract/precondition -> admission
-Draft/Planned/Blocked -> Cancelled (with reason)
-Verified -> Measurement due -> Measured (where applicable)
-```
+| Logical stage | Durable representation | Writer / execution rule |
+|---|---|---|
+| Draft / Planned | Open GitHub issue with Backlog; planning selection/priority in the plan | Planner/subagent may draft; planner maintains; not runnable |
+| Admitted, unclaimed | Ready label plus planner attestation and passing preflight for the contract revision | Planner authorizes; factory verifies before first grant |
+| Active / PR review | Existing factory record and phase labels | Factory orchestrator; resume requires recorded admitted snapshot |
+| Blocked / handed back | Existing hold/terminal record plus linked recovery comment; unclaimed work remains Backlog | Operator/planner assigns recovery; no new grant until corrected |
+| Merged | Existing factory outcome and PR/issue closure | Factory/code-host gates; not proof of deployment |
+| Delivery pending / verified | Linked GitHub delivery item and evidence | Named delivery/verifier owner; no factory line held |
+| Cancelled | Closed issue with reason and explicit factory cancellation/hold reconciliation if active | Planner/operator; never infer active cancellation from a label alone |
 
-These are logical stages, not a demand for eleven GitHub labels or new factory terminal states. A merged issue may close under normal GitHub behavior while its linked delivery obligation remains open. Never rewrite factory `ended:merged` to mean production verification. Define an idempotent linked delivery/measurement record during implementation, with ownership and evidence, instead of keeping an implementation line occupied.
+This is a mapping proposal, not a claim that these rules are deployed. Exact precedence for multiple labels must be specified and tested. Non-runnable/blocked/direct-work intent takes precedence over a leftover Ready label.
 
-`Ready` authorizes execution only after validating:
+Current configs map Todo, Needs Human, In Progress and In Review into the factory's Ready bucket. They map HandedBack -> Backlog -> NotReady: handbacks do not inherently re-enter via Needs Human. Draft, Planned and direct-work issues must use Backlog, never Todo. Do not blanket-change resume-related mappings; separate fresh grants from existing runs in the implementation spec.
 
-1. Required contract sections parse and essential acceptance is checkable.
-2. Owned paths exist or intentionally create files within permitted scope; deletions/renames are covered; protected paths preserve approval requirements.
-3. Repo has exactly one configured execution host, with required tools and relevant CI support qualified there.
-4. Dependencies have achieved the milestone actually needed: merged for source availability, deployed for a runtime dependency, verified if correctness is prerequisite. No cycles or missing references.
-5. No duplicate active implementation or conflicting concurrent edit scope. Independent work may proceed up to repo/host capacity; a blocked chain is not runnable reserve.
-6. Required planning decisions are recorded. Later merge/deploy approvals may remain pending if repo policy permits implementation beforehand, but must be visible.
-7. Deployment/verification responsibility is resolvable from policy or an explicit owner.
+### Static admission: planner plus shared preflight
 
-Selection for planning is not permission to execute. Current Mac and Windows configs map `Todo`, `Needs Human`, `In Progress` and `In Review` into Ready. Do not simply change all mappings: in-progress states may be necessary for resuming existing work. Audit fresh admission versus resume semantics at the running factory source, then migrate selected/unapproved items into a non-runnable state and enforce authorization on new grants. Test both hosts before activation.
+The planner runs preflight, corrects mechanical failures, then records attestation for the revision and applies Ready. The planner attests acceptance is meaningful, decisions are resolved, creation intent is justified and remaining approvals are visible. The machine checks parser fields, bounded owned scope, required spec references, resolvable dependency references/cycles and resolvable delivery ownership. Mechanical checks cannot establish product judgment.
 
-Admission must bind to a contract revision. Material issue edits after admission invalidate that authorization; edits during execution trigger controlled stop/replan, not silent scope mutation. Recheck dependencies and host readiness before grants. Labels alone cannot be an attestable validator. Start with a repeatable operator check, then add a factory-side fail-closed check so a manually applied Ready label cannot bypass it. Reuse a shared validation contract; do not create conflicting planner and factory parsers.
+Reuse the factory's intake parser: at source `681812d`, `crates/core/src/intake.rs` already implements owned-path and nonblank-acceptance checks, and `next.rs` rejects missing fields. Expose that logic for planner preflight rather than maintaining another parser. The new requirements are explicit planner authorization bound to a revision, richer contract checks and delivery ownership, not a replacement for existing intake. Existing nonblank acceptance is not proof that acceptance is executable.
 
-## Execution and recovery
+### Dynamic selection: check on every grant
 
-Workers receive the admitted issue snapshot, applicable local standards and binding spec context without wiki access or Slack archaeology. Preserve existing worker permissions and result schema. The coordinator publishes PR title/body from supported worker evidence: why, consequential change, deviations, actual checks and unmet acceptance. GitHub templates alone do not change a factory adapter that sets an explicit body.
+The factory orchestrator rechecks authorization, cancellation, dependency milestones, unique configured host, qualified tools/CI, capacity and duplicate/conflicting edit scopes on every grant. Dependencies name the needed milestone: merged for source availability, deployed for a runtime dependency, verified when correctness is prerequisite. Cross-host milestone evidence must be GitHub-visible; missing/stale evidence blocks rather than becoming success.
 
-Every block/handback records reason class, accountable role/person, next action, relevant evidence and next review/escalation time:
+Two admitted issues may overlap while queued, but cannot run concurrently on conflicting paths. Conflict detection and reservation must be atomic within the host scheduler, including operator-registered direct work; a check-then-start race is not sufficient. Preserve existing concurrency when scopes are independent. Exact mechanics and supported path comparison belong in the implementation spec and pilot tests.
 
-- CI/tool/auth/service failure -> host operator; diagnose transient versus persistent failure.
-- Ambiguous scope, missing paths, contradictory acceptance -> originating planner.
-- Product/security/payment or other protected decision -> named authorized human.
-- Dependency -> actual issue/PR plus required milestone, not a free-text 'waiting'.
+### Contract revisions, edits and revocation
 
-A retry requires evidence of a changed precondition or a bounded policy for a diagnosed transient failure. Do not clear holds en masse. Completed code with broken CI should preserve its branch/evidence rather than pay for an unrelated rewrite. Re-admit scope changes; never requeue the same contradiction unchanged. Recovery does not bypass code owners, secret boundaries or production approval.
+Bind admission to a deterministic snapshot of repo/issue identity, title and body (including Why, constraints, owned scope, acceptance, Spec and dependencies), plus resolved binding spec content/revision. Strip only defined transport normalization; do not ask an LLM whether an edit is material. Any change in this snapshot needs re-attestation. This deliberately includes harmless prose corrections: the cost is another preflight, not termination of an active process. Status labels, operator comments, timestamps and admission records are outside the snapshot; the factory never rewrites contract body text to mirror status.
 
-Proposed operating default: inspect both hosts at least daily; assign newly observed blockers at that review; escalate unresolved ownerless or overdue items on the next review. This is a proposed service expectation, not an already installed scheduler. An actual outage merits earlier intervention.
+Queued work with a mismatch cannot start. An active worker may finish computation against its immutable admitted snapshot, but a mismatch blocks the next stage and merge/deploy until the planner reconciles and re-admits. A changed scope may require a new run; no automatic acceptance of old results against new criteria. Already-issued CI/review is re-evaluated where the revised contract changes its meaning.
 
-## Two-host supply and portfolio view
+Cancellation/revoked authorization is not a cosmetic edit: operator hold/cancel must prevent further grants and publication actions, and request active termination using the factory's supported controls. Safety-critical revocation is escalated immediately. If the deployed factory cannot enforce the required stop/merge fence, pause the pilot; do not call a label update a cancellation. Publication checks must serialize against recorded revocation; specify that boundary and issue-edit detection limits before activation. Recheck the admitted contract and current permissions before merge/deploy. No mid-run body-edit watcher is required merely to interrupt harmless computation.
 
-Retain explicit non-overlapping repo ownership; do not introduce work stealing in this pass. Both configs currently use GitHub. Shared reporting should combine read-only host reports with their timestamps and provenance; an unreachable host is unknown, not idle. Each operator remains responsible for its own host.
+## Direct work, execution and recovery
 
-Show per host and repo: valuable Planned work, admitted runnable work, active lines, independently runnable dependency chains, blocked reasons/ages/owners, handbacks, merged/deployed/verified deliveries and measurement due. Derive utilization from time-series events, not a single slot snapshot. Count intake rejection separately from attempted implementation. Attribute costs only where actual cost data exists.
+Direct PRs are explicit exceptions for design/docs, supported discovery artifacts, urgent hotfixes or owner-directed implementation. Before starting, the planner records direct ownership on a non-runnable Backlog issue, names an independent verifier and obtains an exclusive handoff from the owning host operator. The operator reconciles existing factory claims and registers/reserves the relevant scope; if work is active, wait for its hold/cancel acknowledgment or finish first. A one-time glance at claims is not exclusivity. Existing approval gates remain. A pilot must prove the chosen exclusion mechanism before concurrent direct work is allowed.
 
-Refill when runnable reserve cannot cover available independent lines and near-term completions. Prefer roadmap priority and release value; do not manufacture low-value work to hit a queue quota. A useful initial review question is whether each free line has an independent admitted task available, not whether each host has N issues. If not, name the planning or dependency constraint.
+Workers keep existing permissions and supported result fields. The factory orchestrator renders concise PR rationale, actual verification and any deviations/unmet acceptance available in those fields. Do not invent result keys or omit a known failure merely because it lacks a dedicated field: use supported notes/summary or stop publication for clarification. Templates alone cannot change an adapter's explicit PR payload.
 
-## Delivery, verification and feedback
+On every observed block/handback, the host operator preserves worker evidence and adds a GitHub recovery comment with reason class, accountable owner, next action and next review/escalation time. These are operator metadata, not new mandatory worker result fields:
 
-A merge needs required head-specific CI and review. A deploy needs the repo's release mechanism and existing approval; record revision, environment and result. Verification needs issue acceptance on the deployed revision, plus the relevant buyer-flow checks where required. An implementation-only task may legitimately end at merge only when its explicit delivery contract/policy says so; any remaining deployment obligation must have a linked owner.
+- CI/tool/auth/service -> host operator; diagnose transient versus persistent failure.
+- Missing scope, contradictory acceptance -> planner of record.
+- Protected product/security/payment decision -> named authorized human.
+- Dependency -> linked issue/PR/delivery item and required milestone.
 
-Failed verification creates a linked defect/recovery item and reports impact; it does not hide behind a green merge count. Delayed business measurement runs outside factory worker occupancy and must distinguish forecast, observed result and unknown attribution. Feed reusable findings into plans and standards; preserve raw attempt detail in the record/logs.
+Retry only after a changed precondition or a diagnosed transient under bounded retry policy. Preserve completed code and evidence; do not clear holds en masse or retry unchanged contradictions. Changed scope goes through admission again. No recovery bypasses code owners, secret boundaries or production approval.
 
-## Rollout and acceptance of this design
+## Two-host operating loop
 
-1. Review this proposal alongside standards #81 and the existing factory context-delivery work. Writing guidance, local adoption, deployed consumption and PR rendering are distinct deliverables.
-2. Reconcile lifecycle/contract with the approved factory spec. Amend binding specs/ADRs before implementation; maintain compatibility with existing issue parser fields and in-flight task resume.
-3. Implement admission and result rendering in factory; ship common writing/profile support in standards; host mappings in factory-config; planning/recovery procedures in host skills; durable outcome plans in wiki. Retire stale Linear-era routing documentation in the same activation window.
-4. Inventory existing tasks read-only. Classify each hold/handback and preserve evidence. Repair a selected batch without blanket requeues, relabeling the fleet or cancelling active work.
-5. Pilot a small set of real valuable tasks on each host, including normal delivery, malformed admission, a dependency block, CI recovery and a human approval gate. Verify direct-PR exceptions cannot duplicate an active claim and material edits invalidate admission.
-6. Require evidence: malformed work cannot consume an author attempt; selected-but-unapproved work cannot start; valid work resumes across restart; each blocker has a next action/owner; both hosts produce standards-compliant PR descriptions; deployment/verification obligations remain visible after issue closure. Prove delayed measurement does not hold a line.
-7. Compare pilot first-pass admission, implementation handback causes, blocked age, time to verified delivery and human interventions against a recorded baseline. Then roll out repo-by-repo, not via unverified fleet-wide template copies.
+Proposed procedure: haus and tot review their own host at least daily, assign new blockers and escalate overdue/ownerless items by the next review; outages and revocations need faster intervention. The planner replenishes useful independent slices according to roadmap priority. No arbitrary queue quota and no low-value work to occupy lines.
 
-Rollback disables the new admission activation and restores reviewed prior config/profiles while preserving issue revisions, attempts and delivery records. It must not accidentally authorize Draft/Planned tasks under legacy Todo mappings. Specify the safe paused intake mode and in-flight resume behavior in the implementation spec before rollout.
+Use a small timestamped GitHub-visible status item/report per host, maintained by its operator. Each operator's daily review checks the other's report freshness; report an overdue/missing report to the user as unknown, not healthy or idle. This uses shared GitHub, not cross-host disk access. If both agents stop, mutual checking cannot alert: an independently scheduled monitor is a separate operational dependency, not claimed here. Alert freshness thresholds and the publisher/checker schedule must be set before calling this an autonomous watchdog.
 
-## Review decisions
+The initial portfolio view is a read-only summary over issues and host reports: independently runnable reserve, active capacity, blocker owners/ages, handbacks and delivery obligations, with provenance and collection times. Count intake rejects separately from executed failures. Defer dashboards, utilization time series and additional stores; a snapshot is not historical utilization. Missing cost data stays unknown.
 
-Recommended: GitHub issue as the planning/execution contract; one host per repo; factories do not read the wiki; Ready is validated authorization; direct implementation is an explicit exception; merged and verified are separate outcomes. Keep writing concise and add operational metadata through tooling rather than expanding every issue into a full spec.
+## Delivery and verification
 
-Still to settle in the implementation spec: metadata storage and signature/revision mechanism; exact new-grant versus resume authorization semantics; delivery-record representation; escalation delivery/schedule; pilot task selection and accountable operators. These are implementation design decisions, not reasons to relax the contract.
+Before admission, each issue resolves its delivery policy and owners from an explicit repo policy or compact issue override. No implicit fleet default of 'ends at merge'. If policy/ownership is missing, the planner must resolve it. A merge-only task is legitimate only when expressly scoped that way.
 
-## Evidence and references
+For deployable work, the planner creates or adopts a non-runnable GitHub delivery issue before admission, linked from the implementation issue, with delivery owner, verifier, target environment and required checks. Existing suitable tracking is reused. Its stable relationship is the implementation issue; once a PR exists, link it too. The factory remains free to close the implementation issue at merge.
 
-- User-supplied Software Factory diagram, Slack thread 1796439023.668469, Libo's cohesive-design request. The source image is attached to that thread.
-- [Writing/context standard PR #81](https://github.com/HelloHowAreYouHaveANiceDay/standards/pull/81), inspected at head `684600d7caace0f98021fef599692bcd18c734dc`: OPEN when checked, not a verified fleet rollout. Its writing guide and task template supply the editorial contract used here.
-- [Factory context PR #308](https://github.com/HelloHowAreYouHaveANiceDay/factory/pull/308), dependency identified by #81; this proposal does not independently attest its current release/deploy state.
-- Factory-config origin/main read during this thread: Mac 40 repos/2 lines; Windows 14 repos/4 lines; disjoint repo keys; both trackers GitHub. Both plan maps admit Todo and Needs Human, in addition to resume-like states.
-- Mac record inspected during this thread: 80 current merged tasks; 50 current intake handbacks for missing owned paths; 10 CI-timeout holds, oldest approximately 256 hours. These are baseline observations, not live promises or cross-host totals.
-- Windows live queue observations came from tot in this thread, not a Mac-side record query.
-- Existing wiki CLAUDE.md still describes a Linear/legacy-factory boundary; retain the decoupling intent but reconcile routing/runtime details before activation.
+The delivery owner is responsible for reconciling merge events into that existing item during daily review and invoking the declared release path or observing an automatic deploy. A future factory merge hook may update it idempotently, keyed by implementation identity and target environment, but no unbuilt hook is assumed. Repeated releases attach new revision evidence to the item. Failure/retry is visible there. This named procedural trigger closes the first rollout's gap without adding a new service.
 
-This pass adds a review artifact only. It changes no labels, task authorization, factory configuration, worker permissions or production deployment.
+Deploy evidence identifies actual revision, environment and result, using existing approval rules. The verifier records acceptance against that revision and relevant buyer-flow checks. Only verified linked evidence satisfies a dependent deployed/verified milestone; issue closure alone does not. Failed verification creates linked recovery work and reports impact.
+
+Later growth measurement is an owned due-date/check in the same delivery item or existing experiment record, not new factory states. It consumes no implementation line, distinguishes forecasts from observed results and feeds durable findings back into planning.
+
+## Rollout, acceptance and rollback
+
+1. Record both hosts' own inventory/baseline and inspect current factory source/config/approved specs. The earlier Windows snapshot from tot is context, not a measured Windows baseline. Classify holds/handbacks read-only before changing work.
+2. Establish planner/operator ownership and procedural preflight using the existing parser. Select pilot repos and explicit delivery policies. Amend binding specs/ADRs as needed. Writing standards #81 and factory context delivery #308 govern writing/context rollout, not whether planning procedures can begin.
+3. For selected pilot issues only, place unapproved work in Backlog, reconcile in-flight work and apply reviewed mapping/authorization changes. No bulk fleet relabel, grandfathered Todo authorization or blanket requeue. Rehearse pause and resume with actual controls first.
+4. Pilot procedural admission/recovery on both hosts in an operator-controlled intake window. This is not fail-closed autonomous admission. Use it to identify missing checks and avoid redundant infrastructure.
+5. Implement and test the minimal shared preflight/authorization enforcement in factory, grant-time conflict/exclusion and publication fences, plus any required profile/config changes. The autonomous rollout requires these gates even if no pilot bypass was observed. Publish PR bodies through supported evidence, not template assumptions.
+6. Prove real valuable delivery on both hosts, plus rejection of malformed/unapproved work without author attempts, independent-scope concurrency, overlapping-scope exclusion, contract mutation, cancellation, restart/resume, direct-work handoff, dependency milestones, CI recovery and protected approval. Delivery obligations must survive issue closure; delayed measurement must not occupy a line.
+7. Compare first-pass intake, implementation handback causes, blocker age, verified deliveries and human interventions against each host's baseline; expand repo-by-repo. Update stale Linear-era routing and host procedures in the activation window. Publishing a kit is not follower adoption or observed worker consumption.
+
+Rollback first pauses new intake on the affected host and reads back that pause, then restores reviewed prior config/profiles while preserving records, contracts and delivery items. Keep unadmitted work in Backlog; do not re-enable legacy Todo execution. Resume only individually reconciled admitted snapshots after testing old-binary behavior. If the prior version cannot distinguish safe resume from new grants, leave intake paused for operator recovery. The exact supported pause/resume commands and verified old-version behavior are mandatory implementation-spec/pilot evidence, not invented here.
+
+## Remaining implementation work
+
+Define canonical snapshot/storage, authorization and publication synchronization, multiple-label precedence, direct-scope reservation, parser/preflight command, linked milestone evidence parsing, freshness thresholds and pilot tasks. These must implement the authority and lifecycle decisions above, not choose them anew. No signature system, arbitrary hard token cap or expanded worker result schema is authorized by this proposal.
+
+## Evidence, review and changelog
+
+- Diagram and owner intent: Slack thread 1796439023.668469.
+- [Writing/context #81](https://github.com/HelloHowAreYouHaveANiceDay/standards/pull/81), initially inspected at `684600d7caace0f98021fef599692bcd18c734dc`, then open; no fleet adoption claimed. [Factory #308](https://github.com/HelloHowAreYouHaveANiceDay/factory/pull/308) is linked context-delivery work, not an attested deployment here.
+- Factory-config read in this thread: Mac 40 repos/2 lines, Windows 14 repos/4 lines, disjoint routing and GitHub trackers. HandedBack maps to Backlog/NotReady; Todo and Needs Human map runnable. These are observations, not changed config.
+- Factory source inspected at `681812d3443e77bf0443d92621f02d1c153ad831`: `crates/core/src/intake.rs:27-66`, `crates/core/src/next.rs:1620-1647`. Confirms existing intake checks, not full feasibility/admission or deployed-host equivalence.
+- Earlier Mac baseline: 80 current merged tasks, 50 missing-owned-path intake handbacks, 10 CI-timeout holds, oldest approximately 256 hours. Not live promises or combined-host totals. Windows observations came from tot. Existing wiki CLAUDE.md retains stale Linear-era details.
+- [Fable review and maintainer qualifications](https://github.com/HelloHowAreYouHaveANiceDay/standards/pull/82#issuecomment-7430878104), on original head `9263a2b`. Disposition: [review record](reviews/two-factory-sdlc-fable.md).
+- Revision 2: separates planner attestation/static validation/dynamic grants; defines contract edits and revocation; names delivery and recovery owners; specifies direct-work exclusion, safe pilot and rollback; removes dashboard/signature/measurement-state scope.
+
+This revision changes design documents only, not issue labels, execution authorization, configuration, worker permissions or production.
