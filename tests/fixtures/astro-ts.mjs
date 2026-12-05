@@ -20,7 +20,7 @@ const PAGE = '---\nconst title = \'ok\'\n---\n\n<html lang="en">\n  <head>\n    
 
 export const fixture = {
   id: 'astro-ts',
-  profiles: ['base@1.0.0', 'astro-ts@1.0.0'],
+  profiles: ['base@1.0.1', 'astro-ts@1.0.0'],
   files: {
     '.gitignore': 'node_modules/\ndist/\n.astro/\n',
     'package.json': `${JSON.stringify(pkg, null, 2)}\n`,

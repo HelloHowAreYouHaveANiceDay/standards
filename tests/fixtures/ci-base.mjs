@@ -278,7 +278,7 @@ export const INJECTIONS = [
 
 export const fixture = {
   id: 'ci-base',
-  profiles: ['base@1.0.0', 'ci-base@2.0.0'],
+  profiles: ['base@1.0.1', 'ci-base@2.0.0'],
   files: files(),
   inject(dir, h) {
     const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
