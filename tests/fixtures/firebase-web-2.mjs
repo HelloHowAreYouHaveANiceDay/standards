@@ -96,7 +96,7 @@ export const DEFECTS = {
 
 export const fixture = {
   id: 'firebase-web-2',
-  profiles: ['base@1.0.0', 'firebase-web@2.0.0'],
+  profiles: ['base@1.0.1', 'firebase-web@2.0.0'],
   files: FILES,
   inject: (dir, h) => {
     const w = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };

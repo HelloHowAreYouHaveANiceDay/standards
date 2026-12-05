@@ -1,5 +1,9 @@
 # ui-kit
 
+## 1.3.1
+
+- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
+
 The org UI design standard: one shared token contract (role names, WCAG AA floors for contrast, focus, motion and touch
 targets, a 4px grid) and a naming standard, applied to every property's own brand pack (spec: wiki
 `projects/spec--ui-design-standard.md`). `lint.mjs` rules UK1-UK15 read the follower's `design/pack.json`. Pairs with base.

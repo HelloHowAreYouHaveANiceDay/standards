@@ -1,0 +1,26 @@
+# Issue and PR writing standard
+
+The standard is [the local writing guide](../src/profiles/sdlc-docs/.standards/sdlc-docs/writing.md), shipped by `sdlc-docs` so workers need neither a kit checkout nor network access to read it. [Worked examples](../src/profiles/sdlc-docs/.standards/sdlc-docs/writing-examples.md) are separate and loaded only when useful.
+
+Reusable starting points:
+- [Task/bug issue](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/ISSUE_TEMPLATE/task.md)
+- [PR](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/PULL_REQUEST_TEMPLATE.md)
+
+## Delivery and adoption
+
+Publishing source templates is not adoption. Release a new immutable `sdlc-docs` version, upgrade the follower pin, then run `node .standards/sdlc-docs/docs.mjs --scaffold` in that follower. Scaffold refreshes only the managed AGENTS block and copies absent templates; it preserves existing repo templates and worker notes. Check the resulting diff, local guide and AGENTS pointer before merging the adoption PR. Changes under `.github/` follow the follower's code-owner policy.
+
+Factory workers may not publish issues/PRs: the factory's floor and result schema take precedence. Workers supply rationale, deviations and actual verification in supported result fields. The factory/coordinator must carry these into the final PR; adding a GitHub template does not change an adapter that explicitly sets its own title/body.
+
+The guide is editorial policy, not a new prose linter or replacement for tests, CI, review or approval. Existing parser fields and binding spec requirements remain compatible. Do not bulk-rewrite old issues/specs or claim fleet adoption from a kit release.
+
+## Basis
+
+- [Linear: Write issues, not user stories](https://linear.app/method/write-issues-not-user-stories): concrete tasks, plain language and sufficient context.
+- [Google: Writing good CL descriptions](https://google.github.io/eng-practices/review/developer/cl-descriptions.html): specific title, what/why, durable rationale and trade-offs.
+- [Rails: Bug-report template](https://github.com/rails/rails/blob/main/.github/ISSUE_TEMPLATE/bug_report.md): reproduce, expected/actual, environment.
+- [Anthropic: Effective context engineering](https://anthropic.com/engineering/effective-context-engineering-for-ai-agents): high-signal sufficient context, not arbitrary shortness.
+- [Anthropic: Agent Skills](https://anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills) and [skill authoring](https://docs.anthropic.com/claude/docs/agents-and-tools/agent-skills/best-practices): progressive disclosure, precise triggers, local references and representative evaluation.
+- [OpenAI: Custom Code Review rules for Codex](https://developers.openai.com/blog/custom-code-review-rules-for-codex): concise scoped invariants and safe paths; keep mechanical checks in CI.
+
+Our synthesis: the shortest sufficient handoff, a small universal core plus task-specific additions, a few examples, and no unmeasured hard token cap. References are rationale, not extra instructions workers must fetch.

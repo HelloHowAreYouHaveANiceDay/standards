@@ -44,7 +44,7 @@ const PRIVACY = '## AI assistant connector\n\nRetention: nothing is stored. Trai
 
 export const fixture = {
   id: 'mcp-connector',
-  profiles: ['base@1.0.0', 'mcp-connector@1.0.0'],
+  profiles: ['base@1.0.1', 'mcp-connector@1.0.0'],
   files: {
     'connector/manifest.json': json(MANIFEST),
     'connector/docs.md': DOCS,

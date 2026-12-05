@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { kitSource, plan as syncPlan, apply as syncApply, diffPlan, cmpSemver, DEFAULT_KIT, AGENTS_LINE } from './sync.mjs';
+import { kitSource, plan as syncPlan, apply as syncApply, diffPlan, cmpSemver, DEFAULT_KIT, AGENTS_LINE, rulesRel } from './sync.mjs';
 
 export const VERSION = '0.1.0';
 const SELF_KIT = path.dirname(fileURLToPath(import.meta.url));
@@ -106,7 +106,12 @@ async function mutate(root, manifest, src, { dryRun, force, writeManifest }) {
   if (d.conflicts.length && !force && !dryRun) {
     throw new CliError('conflict', `${d.conflicts.length} file(s) would be overwritten or deleted that the locks do not vouch for: ${d.conflicts.map((c) => `${c.path} (${c.reason})`).join(', ')}. Move the change to an overlay file, or re-run with --force.`, { conflicts: d.conflicts });
   }
-  if (!dryRun && (d.write.length || d.remove.length)) await writeVerified(root, p, writeManifest ? manifest : null);
+  const cliAgentsMissing = agentsLines(root).length > 0;
+  if (cliAgentsMissing) d.write = [...new Set([...d.write, 'AGENTS.md'])].sort();
+  if (!dryRun && (d.write.length || d.remove.length)) {
+    await writeVerified(root, p, writeManifest ? manifest : null);
+    addAgentsLines(root);
+  }
   return { dry_run: !!dryRun, ...d };
 }
 
@@ -154,8 +159,6 @@ export function findRule(text, q) {
   return exact.length ? exact : loose;
 }
 
-function rulesRel(name) { return name === 'base' ? '.standards/RULES.md' : `.standards/${name}/RULES.md`; }
-
 // -------------------------------------------------------------------- verbs
 async function cmdList({ kit, root }) {
   if (/^https?:/.test(kit)) throw new CliError('error', 'list needs a local kit clone (--kit <path>); a URL kit has no directory listing');
@@ -196,6 +199,15 @@ async function cmdCheck({ kit, root, strict }) {
     try {
       const p = await syncPlan(root, manifest, src);
       const d = diffPlan(root, p, null);
+      const contextRel = '.standards/CONTEXT.md';
+      const contextAbs = path.join(root, contextRel);
+      if (!fs.existsSync(contextAbs) || !fs.readFileSync(contextAbs).equals(p.generated.get(contextRel))) {
+        add({ kind: 'context-index', severity: 'error', path: contextRel, message: 'missing or stale selected-profile context; run apply (hand edits require reviewed --force)' });
+      }
+      for (const [name, version] of Object.entries(manifest.profiles)) {
+        const rel = rulesRel(name);
+        if (!p.files.has(rel)) add({ kind: 'context-policy', severity: 'warn', profile: name, version, path: rel, message: 'selected release has no local policy; obtain guidance before affected work and upgrade this profile to a release with RULES.md' });
+      }
       const seen = new Set(findings.map((f) => f.path));
       for (const rel of d.write) if (!seen.has(rel)) add({ kind: 'out-of-sync', severity: 'error', path: rel, message: 'differs from the kit release; run apply' });
       for (const rel of d.remove) if (!seen.has(rel)) add({ kind: 'stale', severity: 'error', path: rel, message: 'left over from an older profile set; run apply' });
@@ -222,9 +234,7 @@ async function cmdInit({ kit, root, rest, dryRun, force }) {
   if (fs.existsSync(path.join(root, '.standards.json'))) throw new CliError('exists', '.standards.json already exists: use apply or upgrade');
   const manifest = { kit: /^https?:/.test(kit) ? kit : DEFAULT_KIT, profiles: profileSpecs(rest) };
   const r = await mutate(root, manifest, kitSource(kit), { dryRun, force, writeManifest: true });
-  const agents = agentsLines(root).length ? ['AGENTS.md'] : [];
-  if (!dryRun) addAgentsLines(root);
-  return { ...r, write: [...new Set([...r.write, ...agents])].sort(), profiles: manifest.profiles };
+  return { ...r, profiles: manifest.profiles };
 }
 
 async function cmdApply({ kit, root, dryRun, force }) {
@@ -255,7 +265,6 @@ async function cmdUpgrade({ kit, root, rest, dryRun, force, major }) {
     upgrades.push({ profile: name, from, to, files, changelog: changelogBetween(await kitText(src, `profiles/${name}/CHANGELOG.md`), from, to) });
     next.profiles[name] = to;
   }
-  if (!upgrades.length) return { dry_run: !!dryRun, upgrades, write: [], remove: [], conflicts: [] };
   const r = await mutate(root, next, src, { dryRun, force, writeManifest: true });
   return { upgrades, ...r };
 }

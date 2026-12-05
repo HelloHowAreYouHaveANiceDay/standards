@@ -59,18 +59,18 @@ const check = (dir) => node([path.join(dir, '.standards', 'check.mjs')], { cwd: 
 const commitAll = (dir, msg) => { git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', msg); };
 
 const FIXTURES = [
-  { id: 'base', profiles: ['base@1.0.0'], go: false },
-  { id: 'go-base', profiles: ['base@1.0.0', 'go-base@1.0.0'], go: true },
-  { id: 'go-strict', profiles: ['base@1.0.0', 'go-strict@1.0.0'], go: true },
-  { id: 'go-strict-overlay', profiles: ['base@1.0.0', 'go-strict@1.0.0'], go: true, overlay: true },
-  { id: 'vue-ts', profiles: ['base@1.0.0', 'vue-ts@1.0.0'], vue: true },
-  { id: 'firebase-web', profiles: ['base@1.0.0', 'firebase-web@1.0.0'], firebase: true },
+  { id: 'base', profiles: ['base@1.0.1'], go: false },
+  { id: 'go-base', profiles: ['base@1.0.1', 'go-base@1.0.0'], go: true },
+  { id: 'go-strict', profiles: ['base@1.0.1', 'go-strict@1.0.0'], go: true },
+  { id: 'go-strict-overlay', profiles: ['base@1.0.1', 'go-strict@1.0.0'], go: true, overlay: true },
+  { id: 'vue-ts', profiles: ['base@1.0.1', 'vue-ts@1.0.0'], vue: true },
+  { id: 'firebase-web', profiles: ['base@1.0.1', 'firebase-web@1.0.0'], firebase: true },
   ...(await loadPlugins()),
 ].filter((f) => !only || only.includes(f.id));
 
 // Pluggable fixtures (one file per profile, so profiles land without touching this file):
 // tests/fixtures/<id>.mjs exports `fixture` = {
-//   id, profiles: ['base@1.0.0', '<name>@<x.y.z>'], files: { rel: text },
+//   id, profiles: ['base@1.0.1', '<name>@<x.y.z>'], files: { rel: text },
 //   prepare?(dir, h) -> boolean   // install tools after sync + commit; false skips the fixture
 //   inject?(dir, h)               // after the clean pass: write a defect, h.step(check fails), remove it, ...
 // }

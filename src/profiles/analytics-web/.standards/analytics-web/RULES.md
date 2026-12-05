@@ -29,3 +29,27 @@ Suppress one finding with `standards: analytics-ok -- <reason>` on its line or t
 - `track.mjs` + `track.d.ts` (vendored): `initAnalytics(plan)` inline before the gtag script (host gate, Consent Mode v2
   defaults, no Google signals, one `config` with a redacted `page_location`), `track(name, params)`, `redactUrl()`,
   `inConsentRegion()`, `visitId()`, `initSnippet(plan)` for static sites. Tier 1 makes no PostHog call.
+
+## Manual privacy and consent decisions
+
+Read this section before adding events, params, geo dimensions or changing consent behavior. Offline patterns do not approve a data collection decision.
+
+- No personal data in event params, URLs, page titles or user properties: no address, email, phone, name, coordinates, IP, free text or typed input. Use `redactUrl` (origin + path + plan `url_params` allowlist; drop fragments); the code allowlist is the control, GA4 redaction only a backstop.
+
+| Dimension | Third party (GA4/PostHog) | First party (AE/D1) | Never stored |
+|---|---|---|---|
+| Searcher location | nothing sent; GA4 derives country/region/city itself | `cf.country`, `cf.regionCode`, `cf.metroCode` | IP, `cf.city` + `cf.postalCode` together, lat/lng |
+| Search target | `target_state` | state, `county_fips`, ZIP5, city | street/house number, unit, parcel id, lat/lng, ZIP+4, typed input |
+| Searcher vs target | `target_relation`: `same_metro`, `same_state`, `other_state`, `other_country`, `unknown`; `target_distance`: `lt_25mi`, `25_100mi`, `100_500mi`, `gt_500mi`, `unknown` | same two values | coordinates used to compute them |
+| Behavior | event, stage, `input_method`, outcome enums, landing path, channel/UTM | plus `visit_id`, `client_kind` | free text, request bodies |
+
+A new geo dimension must fit a row; a finer value needs an owner decision. Compute relation/distance in the Worker, in memory, per request; use coordinates only for that computation and discard them.
+
+No consent banner. The consent region is EU/EEA/UK/CH by browser time zone, using the single `inConsentRegion()` definition. Google signals stay off everywhere; all `ad_*` storage, user data and personalization are denied everywhere.
+
+| Visitor | GA4 analytics_storage | PostHog (tier 2) | visit_id |
+|---|---|---|---|
+| Outside region | granted | person id allowed | per tab |
+| Inside region | denied (cookieless pings) | no person id, no replay; `persistence: 'memory'` | in memory only |
+
+Storing anything on the device of a consent-region visitor needs a banner first. Add events/dimensions to the plan and send literal names via `track()` or a plan wrapper. After merge, the coordinator registers GA4 key events/custom dims: admin writes are never in a PR. Live audit is separate from lint (G1/G2 must pass; G3 after production firing); workers return the needed registration/audit notes, not admin mutations or credentials.

@@ -84,6 +84,7 @@ export function checkJson(profile, version, extra = {}) {
 export function makeKit(extra = () => {}) {
   const kit = tmpdir('standards-kit-');
   writeProfile(kit, 'base', '1.0.0', realProfileFiles('base', '1.0.0'));
+  writeProfile(kit, 'base', '1.0.1', realProfileFiles('base', '1.0.1'));
   extra(kit);
   return kit;
 }

@@ -133,8 +133,8 @@ test('stripJsComments keeps URLs in strings and blanks both comment forms withou
   assert.equal(out.split('\n').length, s.split('\n').length);
 });
 
-test('1.0.0 stays released and VERSIONS lists both versions', () => {
+test('legacy releases remain listed alongside the local-policy patch', () => {
   const v = fs.readFileSync(path.join(KIT_ROOT, 'profiles/firebase-web/VERSIONS'), 'utf8').trim().split('\n');
-  assert.deepEqual(v, ['1.0.0', '2.0.0']);
+  for (const version of ['1.0.0', '2.0.0', '2.0.1']) assert.ok(v.includes(version), version);
   assert.ok(fs.existsSync(path.join(KIT_ROOT, 'profiles/firebase-web/1.0.0/.standards/firebase-web/lint.mjs')));
 });

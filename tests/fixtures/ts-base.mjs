@@ -17,7 +17,7 @@ const files = {
 
 export const fixture = {
   id: 'ts-base',
-  profiles: ['base@1.0.0', 'ts-base@1.0.0'],
+  profiles: ['base@1.0.1', 'ts-base@1.0.0'],
   files,
   prepare: (dir, h) => {
     const i = h.npm(['install', '--no-audit', '--no-fund', '--ignore-scripts']);

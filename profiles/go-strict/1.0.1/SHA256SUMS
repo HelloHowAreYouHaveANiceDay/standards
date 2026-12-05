@@ -1,0 +1,3 @@
+6dab26962ba39fe16890b6a4e6f93d833fdab26a116b1ca4763d9a039d8f2ace  .standards/go-strict/RULES.md
+7ef0c88dfe4a0f584039097fb5290e074dce971e8a166d9e81f700ab484420fe  .standards/go-strict/check.json
+9ed703a4f79956389660142292c170eb8d3f1fd55169d5e3857d7c586b0fc860  .standards/go-strict/golangci.yml

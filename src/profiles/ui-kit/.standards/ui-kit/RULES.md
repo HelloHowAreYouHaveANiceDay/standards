@@ -157,3 +157,17 @@ is not in `map` or `keep`. Run it as one commit, separate from any look change.
 ## ui.<domain> page (`ui-gen.mjs`)
 
 `node .standards/ui-kit/ui-gen.mjs [repo-root] [--out dist-ui]` writes `index.html`, `pack.css` and `ui.css`: swatches with the contrast of each contract pair per theme (the same `contrast.mjs` functions UK3 calls), type/space/radius/size tokens, focus and reduced-motion demo, base elements, extension roles, `## Voice` and `## Look` from `design/DESIGN.md`, the optional `storybook` link and a theme toggle when a non-light theme is selected by `[data-theme="..."]`. With a `brand` block (1.2.0) it also writes `brand.html` (logo on every theme with the variant chosen and its contrast, clear space, minimum size, colour, the misuse grid rendered from the real mark, icons, og, `## Logo`/`## Imagery`/`## Assets` from DESIGN.md), copies `design/brand/*` to `<out>/brand/`, and links it from `index.html`. Output is pure ASCII. Exit 1 while the pack fails lint, UK9-UK12 included (pages still written). Deploy recipe: the kit's `docs/ui-kit.md` "Publishing ui.<domain>".
+
+## Manual review and owner decisions
+
+Read before changing `design/`, UI code, brand identity or distinctive assets. These decisions are not lintable; green UK checks do not constitute owner approval (kit `docs/ui-kit.md`, review rubrics).
+
+Every new or changed mark, spot colour or name needs libo or pyline's approval on the generated brand page. The design card proposes two directions (`design/brand/` files plus `brand.html`, screenshots for the PR); the owner picks one and an implementation card applies it. Workers supply the alternatives and result notes, never self-approve. The kit rubric names Opus for proposal and Sonnet for application; those model names do not themselves approve any design.
+
+Review: the mark reads at 16px, works in one colour, is unique in its category (search competitors), uses a stated grid/simple shapes, avoids well-known look-alikes, and matches the property's voice and exact `brand.name` casing.
+
+Codifying an existing mark (moving files into `design/brand/` and recolouring to token values with no visible change) needs no review; its PR carries before/after screenshots of the header and favicon. This exception is not permission for a visible redesign. Each property names 1-3 distinctive assets in `brand.assets` and keeps them; changing one needs an evidence-based reason and an owner decision. Imagery uses the property's own screenshots, data and diagrams, never a third party's mark; og is 1200x630 with mark/lockup and page title in pack colours.
+
+UI review: state has a word, edge or pattern, not hue alone; weight never carries state. Check coarse-pointer targets, accessible icon-only names and one icon family, extension-role documentation and dark-theme assignments/contrast. Converging repos change only their spot/extensions, not `design/vendor/`. Public-name renames are separate from look changes and update smoke/tests too.
+
+Funnel review: roles sit on measured controls, not wrappers; hidden desktop/mobile duplicates both carry roles with only one visible. Sticky offer shows the price and one CTA only, never covering the result's first line at 320x568 or 844x390 landscape; keep the first-viewport answer and CTA visible. Justify pack breakpoints in `DESIGN.md` `## Look`; a waived width names the third-party component forcing it. New funnel parts need a kit role, not a local invention. Browser/visual review and owner decisions remain separate from offline lint and its WARN levels.
