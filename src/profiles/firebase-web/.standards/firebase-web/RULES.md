@@ -46,3 +46,18 @@ Reasoned markers (a `//` comment, `-- <reason>` required, on the line or the com
   (`.env.template` does).
 - Hosting: `index.html` and the service worker `no-cache`; hashed `/assets/**`
   `public, max-age=31536000, immutable`.
+
+## Manual review and operator decisions
+
+Read before changing data paths, claims, functions or data models; green offline patterns do not replace this review (kit `docs/firebase.md`, R1-R6).
+
+- R1: Rules are a schema: a new path ships its rule and emulator test first.
+- R2: Roles live in custom claims set only by the Admin SDK; rules read them from the token.
+- R3: Cross-document invariants (membership, counters, money) are written by functions in a transaction.
+- R4: Functions validate input at entry and refuse unknown fields; no endpoint answers "does this user exist".
+- R5: Costly or unauthenticated endpoints are rate-limited or batched (Pub/Sub plus a scheduled function).
+- R6: Data model: no sequential IDs, cursors not offsets, index exemptions for large or TTL fields, nothing sensitive in document or field names.
+
+The read-only live audit is separate operator work, not the standards gate. Unreachable checks are SKIP, never PASS. Workers report needed console/deploy/secret work rather than obtaining secrets or performing operator changes as part of a code task.
+
+Backup exception (D6): until an app has paying customers, the owner accepts the risk that corruption more than an hour back is unrecoverable. The follower records top-level `"firebase-web": { "backups": "deferred" }` in `.standards.json`; A1/A2 then report DEFERRED, not PASS. Any other value or missing key means required. Remove the deferral when paying customers arrive; do not silently drop the backup requirement. Existing no-staging decision uses emulators, `demo-*` projects and production only; revisit for a second team or paying customers.
