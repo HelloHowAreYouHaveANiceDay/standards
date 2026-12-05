@@ -97,5 +97,7 @@ test('CLI: usage error exits 2; check.json declares the one command', () => {
   const cj = JSON.parse(fs.readFileSync(path.join(STD, 'check.json'), 'utf8'));
   assert.equal(cj.profile, 'sdlc-docs');
   assert.deepEqual(cj.commands, [{ id: 'docs', tool: 'docs', run: ['node', '.standards/sdlc-docs/docs.mjs'] }]);
-  assert.deepEqual(fs.readdirSync(STD).sort(), ['check.json', 'docs.mjs', 'templates']); // no schema.json / RULES.md
+  const expected = ['check.json', 'docs.mjs', 'templates'];
+  if (process.env.SDLC_DOCS_SRC) expected.push('writing-examples.md', 'writing.md');
+  assert.deepEqual(fs.readdirSync(STD).sort(), expected); // no schema.json / RULES.md
 });
