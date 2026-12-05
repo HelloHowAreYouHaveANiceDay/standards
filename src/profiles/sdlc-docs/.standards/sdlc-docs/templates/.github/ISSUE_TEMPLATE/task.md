@@ -8,10 +8,10 @@ about: A bounded task or bug with a checkable outcome
 
 ## Owned paths
 <!-- Factory-ready: one explicit repo-relative path/glob per bullet; directories end in /. -->
-- 
+- path/to/owned-file
 
 ## Acceptance
-- [ ] 
+- [ ] Describe an observable outcome or failure-case check.
 
 Spec: <!-- docs/specs/NNNN-slug.md (with version/ACs if required), or none (<reason>) where permitted -->
 

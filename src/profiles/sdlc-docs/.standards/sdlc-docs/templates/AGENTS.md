@@ -26,8 +26,8 @@ repo: <name>
   Binding: Decided, ACs, Out (Out items are hard no-gos). How it works is guidance: deviate with a reason logged in the PR body.
 - HOW is yours: split/merge/reorder scopes, refactor, deviate from How it works -> decide and log one line with the reason in the PR body.
 - WHAT is not: changing or cutting a [must] AC, a Decided item or an Out item -> mark the issue
-  human-blocked; do not guess.
-- Discovered work -> a new issue citing the same spec.
+  human-blocked; do not guess. Instead, headless factory workers report the block through supported result fields to the coordinator instead of editing the issue.
+- Discovered work -> a new issue citing the same spec; headless factory workers return the finding through supported result fields to the coordinator instead of creating the issue.
 - Never set a spec to approved, never change appetite, never edit an approved spec's body.
 - A docs/decisions/ file only for a choice that outlives the PR or cuts a [nice] AC (never copy a spec's Decided list); routine choices are one line in the PR body.
 - New spec/ADR ids: next free number at PR time; rename on conflict.

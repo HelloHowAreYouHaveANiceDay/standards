@@ -1,5 +1,9 @@
 # sdlc-docs
 
+## 1.2.1
+
+- Put issue/PR/factory-handoff triggers within the context index scope budget. Clarify coordinator-bound blocked/discovered-work notes for headless workers. Use explicit issue-template placeholders without trailing whitespace; no checker behavior change. 1.2.0 remains byte-identical.
+
 ## 1.2.0
 
 - Ship a local issue/PR writing guide, optional examples and copy-if-absent GitHub templates. Refresh the managed AGENTS writing/handoff instruction; respect the configured tracker and headless factory permissions. Add local SDLC decision rules; R1-R5 remain unchanged.
