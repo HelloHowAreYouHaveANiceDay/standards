@@ -7,7 +7,7 @@ const MAN = (over = {}) => `${JSON.stringify({ schema: 'ci-local/1', os_required
 
 export const fixture = {
   id: 'ci-local',
-  profiles: ['base@1.0.0', 'ci-local@1.0.0'],
+  profiles: ['base@1.0.1', 'ci-local@1.0.0'],
   files: { 'ci/suites.json': MAN() },
   inject: (dir, h) => {
     const w = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };

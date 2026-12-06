@@ -1,0 +1,3 @@
+1008161b7b3632973d1c67024ee3ca0ff9d4e4dbac0829a1aad0c5c97e577301  .standards/release-local/RULES.md
+91a5b45dc468821f7dd2dcc811445190a819ea2c1479a36aaa781dacaa8ded8a  .standards/release-local/check.json
+fd5535baf9adde21bddc72a3d53ab187323c28df290b3991b08aec1525a73273  .standards/release-local/release.mjs

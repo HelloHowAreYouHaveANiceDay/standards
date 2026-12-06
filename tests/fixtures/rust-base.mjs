@@ -27,7 +27,7 @@ mod tests {
 
 export const fixture = {
   id: 'rust-base',
-  profiles: ['base@1.0.0', 'rust-base@1.0.0'],
+  profiles: ['base@1.0.1', 'rust-base@1.0.0'],
   files: {
     '.gitignore': 'target/\n',
     'Cargo.toml': '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\npublish = false\n',

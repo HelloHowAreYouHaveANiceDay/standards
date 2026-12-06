@@ -33,7 +33,7 @@ track("lookup_completed");
 
 export const fixture = {
   id: 'analytics-web',
-  profiles: ['base@1.0.0', 'analytics-web@1.0.1'],
+  profiles: ['base@1.0.1', 'analytics-web@1.0.1'],
   files: {
     'analytics.plan.json': PLAN,
     'index.html': PAGE,

@@ -17,7 +17,7 @@ function demoKit(commands) {
     '.standards/demo/check.json': checkJson('demo', '1.0.0', { commands }),
   }));
 }
-function synced(kit, profiles = ['base@1.0.0', 'demo@1.0.0'], files) {
+function synced(kit, profiles = ['base@1.0.1', 'demo@1.0.0'], files) {
   const repo = makeFollower(files);
   const r = sync(repo, 'init', ...profiles, '--kit', kit);
   assert.equal(r.code, 0, r.out);
@@ -81,7 +81,7 @@ test('lock failure stops before any tool runs', () => {
 
 test('hand edit of the generated .golangci.yml fails; so does an overlay edited without re-sync', () => {
   const repo = makeFollower();
-  assert.equal(sync(repo, 'init', 'base@1.0.0', 'go-strict@1.0.0', '--kit', KIT_ROOT).code, 0);
+  assert.equal(sync(repo, 'init', 'base@1.0.1', 'go-strict@1.0.0', '--kit', KIT_ROOT).code, 0);
   let r = check(repo, '--locks-only');
   assert.equal(r.code, 0, r.out);
   const gen = path.join(repo, '.golangci.yml');

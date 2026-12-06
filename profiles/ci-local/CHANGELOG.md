@@ -1,5 +1,9 @@
 # ci-local
 
+## 1.7.1
+
+- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
+
 Builder-side CI (spec `_design-ci/spec-builder-side-ci.v3.md`, slice S0a): the vendored, zero-dependency
 `.standards/ci-local/ci.mjs`, driven by the repo-owned manifest `ci/suites.json`. The harness runs `run`, `sign` and
 `publish`; `verify` / `status` are the mechanical gate. The gate in the follower's own CI only lints the manifest

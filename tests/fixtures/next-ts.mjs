@@ -19,7 +19,7 @@ const FLOATING = "export async function save(): Promise<void> {}\n\nexport funct
 
 export const fixture = {
   id: 'next-ts',
-  profiles: ['base@1.0.0', 'next-ts@1.0.1'],
+  profiles: ['base@1.0.1', 'next-ts@1.0.1'],
   files: {
     '.gitignore': 'node_modules/\n.next/\nnext-env.d.ts\ntsconfig.tsbuildinfo\n',
     'package.json': `${JSON.stringify(pkg, null, 2)}\n`,

@@ -18,7 +18,7 @@ if __name__ == "__main__":
 
 export const fixture = {
   id: 'python-base',
-  profiles: ['base@1.0.0', 'python-base@2.0.0'],
+  profiles: ['base@1.0.1', 'python-base@2.0.0'],
   files: {
     '.gitignore': '.ruff_cache/\n__pycache__/\n',
     '.python-version': '3.12\n',

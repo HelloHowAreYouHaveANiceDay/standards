@@ -1,0 +1,3 @@
+95a9752865a40157b283ecc2f35c2246cb9a4196bf91e85efb2b23137b1dd12c  .standards/go-base/RULES.md
+084f6613891a3a090ee66f12bbde9ac7c62665a6603d9877e0a6ddd9b397a7f2  .standards/go-base/check.json
+512648b367319570481e9d6de2ea9742fd34b09d1c47b52c921398934da9764d  .standards/go-base/golangci.yml

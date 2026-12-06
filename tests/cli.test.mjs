@@ -1,5 +1,5 @@
 // standards.mjs: the agent-facing CLI (describe / list / init / check / apply / upgrade / explain).
-// Every test runs against a synthetic kit (real base@1.0.0 + a tiny `demo` profile) and a temp follower repo.
+// Every test runs against a synthetic kit (real base@1.0.1 + a tiny `demo` profile) and a temp follower repo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -40,7 +40,7 @@ const kitWith = (fn = () => {}) => makeKit((k) => {
   fn(k);
 });
 
-const initDemo = (repo, kit) => cli(repo, 'init', 'base@1.0.0', 'demo@1.0.0', '--kit', kit, '--json');
+const initDemo = (repo, kit) => cli(repo, 'init', 'base@1.0.1', 'demo@1.0.0', '--kit', kit, '--json');
 
 test('describe --json: bim-driver-shaped verb table with effect + output on every verb', () => {
   const r = cli(process.cwd(), 'describe', '--json');
@@ -73,7 +73,7 @@ test('list --json: every profile in the kit with its versions and latest; marks 
   assert.deepEqual(d.versions, ['1.0.0', '1.1.0']);
   assert.equal(d.latest, '1.1.0');
   assert.equal(d.adopted, '1.0.0');
-  assert.equal(rows.find((p) => p.name === 'base').adopted, '1.0.0');
+  assert.equal(rows.find((p) => p.name === 'base').adopted, '1.0.1');
 });
 
 test('check on a repo without .standards.json: drift "not-adopted", exit 1, JSON', () => {
@@ -90,7 +90,7 @@ test('init --dry-run writes nothing and lists the plan; init writes; check is th
   const kit = kitWith();
   const repo = makeFollower();
   const before = snapshot(repo);
-  const dry = cli(repo, 'init', 'base@1.0.0', 'demo@1.0.0', '--kit', kit, '--dry-run', '--json');
+  const dry = cli(repo, 'init', 'base@1.0.1', 'demo@1.0.0', '--kit', kit, '--dry-run', '--json');
   assert.equal(dry.code, 0, dry.out);
   const plan = json(dry).result;
   assert.equal(plan.dry_run, true);

@@ -67,7 +67,7 @@ function ensureGems(tools) {
   fs.mkdirSync(home, { recursive: true });
   out(`standards: [${TAG}] installing ${Object.keys(tools).length} pinned gems for ruby ${ri.version} into ${home}`);
   const specs = Object.entries(tools).map(([n, v]) => `${n}:${v}`);
-  const r = spawnSync(rubyBin(), ['-e', 'require "rubygems/gem_runner"; Gem::GemRunner.new.run(ARGV)', 'install', '--no-document', '--no-user-install', '--conservative', ...specs], { env: gemEnv(home), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  const r = spawnSync(rubyBin(), ['-e', 'require "rubygems/gem_runner"; Gem::GemRunner.new.run(ARGV)', 'install', '--install-dir', home, '--no-document', '--no-user-install', '--ignore-dependencies', ...specs], { env: gemEnv(home), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   if (r.error || r.status !== 0) return { error: `gem install failed (${r.error ? r.error.message : `exit ${r.status}`}):\n${(r.stdout || '') + (r.stderr || '')}` };
   const p = installedProblems(home, tools);
   if (p.length) return { error: p.join('\n') };
@@ -79,8 +79,8 @@ function runRubocop(args) {
   const tools = readJson(path.join(HERE, 'check.json')).tools;
   const g = ensureGems(tools);
   if (g.error) { fail(g.error); return 1; }
-  const exe = path.join(g.home, 'gems', `rubocop-${tools.rubocop}`, 'exe', 'rubocop');
-  const r = spawnSync(rubyBin(), [exe, ...args], { cwd: ROOT, env: gemEnv(g.home), stdio: 'inherit', windowsHide: true });
+  const pins = Object.entries(tools).map(([name, version]) => `${name}:${version}`);
+  const r = spawnSync(rubyBin(), [path.join(HERE, 'run.rb'), g.home, ...pins, '--', ...args], { cwd: ROOT, env: gemEnv(g.home), stdio: 'inherit', windowsHide: true });
   if (r.error) { fail(`could not start rubocop: ${r.error.message}`); return 1; }
   return r.status ?? 1;
 }
