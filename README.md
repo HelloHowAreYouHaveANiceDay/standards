@@ -40,7 +40,7 @@ Profiles (pick `base` plus at most one per language; each profile's rules: `.sta
 | `rust-unsafe` | Rust (unsafe) | fail-closed `unsafe_code` allowlist, SAFETY lints, Miri job, Google unsafe review rubric (next to rust-base) |
 | `dotnet-base` / `dotnet-addin` | C# / .NET (addin: net48 Revit/Rhino relaxations, used with base) | `dotnet format whitespace`, build with SDK analyzers as errors |
 | `c-base` | own C/C++ | clang-format (sha256-pinned wheel), vendored code via `.clang-format-ignore` |
-| `ruby-base` | Ruby (SketchUp extensions) | RuboCop + rubocop-sketchup, reasoned disables |
+| `ruby-base` (2.0.0) | Ruby (SketchUp extensions) | RuboCop + rubocop-sketchup, exact private runtime closure, reasoned disables; native build toolchain required |
 | `pwsh-base` | PowerShell | PSScriptAnalyzer (pinned), reasoned suppressions |
 | `gha-base` | GitHub Actions workflows | actionlint + shellcheck + zizmor (sha256-pinned binaries) |
 | `ci-base` | GitHub Actions pipeline shape | zero-dep `wf.mjs` (C1 C2 G1 G2 G6 L1 D2 K1 S4 P1 P2 O3 N1 P3, spec--ci-standards + spec--python-uv: Python runs through uv); use with `gha-base` |
@@ -79,6 +79,12 @@ Go overrides: the follower-owned `.golangci.local.yml` (a reason comment per ent
 (lists append, maps merge, scalars replace, no remove) and written to `.golangci.yml` with a generated header. Its sha
 goes to `.standards/generated.SHA256SUMS`, and the header records the overlay's sha. check.mjs therefore catches both a
 hand edit of `.golangci.yml` and an overlay edited without a re-sync.
+
+## Issue and PR writing
+
+[Writing standard and adoption](docs/issue-pr-writing.md): one short local guide, reusable issue/PR templates,
+and optional examples. Shipped through `sdlc-docs`; source publication, profile release and per-repo adoption
+are separate. Factory workers use result fields rather than code-host writes.
 
 ## Kit development
 

@@ -1,0 +1,34 @@
+{"command":"git","args":["init","-q"],"status":0,"stdout":"","stderr":"","root":"/Users/haus/.hermes/cache/scratch/ruby-closure-vUpmYa"}
+{"command":"git","args":["add","hello.rb"],"status":0,"stdout":"","stderr":"","root":"/Users/haus/.hermes/cache/scratch/ruby-closure-vUpmYa"}
+{"command":"/Users/haus/.hermes/tools/node-26.12.1-darwin-arm64/bin/node","args":["/Users/haus/.hermes/cache/scratch/ruby-closure-vUpmYa/.standards/ruby-base/tool.mjs","policy"],"status":0,"stdout":"standards: [ruby-base/policy] .rubocop.yml inherits the base; 1 Ruby files, every suppression has a reason\n","stderr":"","root":"/Users/haus/.hermes/cache/scratch/ruby-closure-vUpmYa"}
+{"command":"/Users/haus/.hermes/tools/node-26.12.1-darwin-arm64/bin/node","args":["/Users/haus/.hermes/cache/scratch/ruby-closure-vUpmYa/.standards/ruby-base/tool.mjs","run","rubocop","--require","/Users/haus/.hermes/cache/scratch/ruby-closure-vUpmYa/audit.rb","--cache","false","hello.rb"],"status":0,"stdout":"standards: [ruby-base] installing 14 pinned gems for ruby 3.4.13 into /Users/haus/.hermes/cache/scratch/ruby-closure-vUpmYa/cache/ruby-gems/3.4.0-04783355774e\nInspecting 1 file\n.\n\n1 file inspected, no offenses detected\n","stderr":"","root":"/Users/haus/.hermes/cache/scratch/ruby-closure-vUpmYa"}
+✖ native installer and activation use only the exact declared runtime closure (2265.382ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2300.706458
+
+✖ failing tests:
+
+test at tests/profile-ruby-native.test.mjs:10:1
+✖ native installer and activation use only the exact declared runtime closure (2265.382ms)
+  AssertionError [ERR_ASSERTION]: activated rubocop-ast
+  
+  '1.54.0' !== '1.51.0'
+  
+      at TestContext.<anonymous> (file:///Users/haus/work/standards-wt-ruby-closure/tests/profile-ruby-native.test.mjs:32:63)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '1.54.0',
+    expected: '1.51.0',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,5 @@
+4364cdd389818756c2437e34eade538d8efa9130cd4f5760183c09ceab4a40a6  .standards/ruby-base/RULES.md
+7351e62a517e58e040e5613d38ff3f38fe16537d57e503d432f73f82683ce414  .standards/ruby-base/check.json
+feb9be0011dde9f0d0b7fe3848d83798739b1f24ef4275b8af73f157a0509c01  .standards/ruby-base/rubocop.yml
+75652260df178c953a3010836f16014af35d749c81887e886e4de51f51a4b3ff  .standards/ruby-base/run.rb
+6ef4f06423acebcc0990e8b43dcf0993b43f5281f355dd3531f826f1fdeaee39  .standards/ruby-base/tool.mjs

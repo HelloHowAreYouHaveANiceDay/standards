@@ -8,6 +8,7 @@
 //
 // Options: --kit <https-url | file:///path | path>  fetch from here instead of .standards.json's "kit"
 //          --root <dir>                              follower root (default: cwd)
+//          --dry-run                                 show planned writes/removals/conflicts; write nothing
 //          --force                                   overwrite/delete files the locks do not vouch for (an
 //                                                    unmanaged file at a managed path, or a hand-edited one);
 //                                                    without it sync refuses, names them, and writes nothing
@@ -21,7 +22,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const DEFAULT_KIT = 'https://raw.githubusercontent.com/HelloHowAreYouHaveANiceDay/standards/main';
-export const AGENTS_LINE = 'Standards gate: `node .standards/check.mjs`; rules in `.standards/RULES.md`.';
+export const AGENTS_LINE = 'Before editing, read `.standards/RULES.md`, then `.standards/CONTEXT.md` and applicable local policies. Before handoff, run `node .standards/check.mjs`.';
 export const CI_SNIPPET = `  # runs-on and setup steps (e.g. actions/setup-go for Go profiles): copy them from this repo's build job
   standards:
     steps:
@@ -61,6 +62,8 @@ function safeRel(p) {
 // Paths a profile may not write: the manifest, any lock, and other profiles' .standards/<dir>/.
 function reservedReason(name, p) {
   if (p === '.standards.json') return 'the follower manifest';
+  if (p === 'AGENTS.md') return 'the follower-owned worker entrypoint';
+  if (p === '.standards/CONTEXT.md') return 'the generated context index';
   if (/^\.standards\/[^/]+\.SHA256SUMS$/.test(p)) return 'a lock file';
   const m = /^\.standards\/([^/]+)\//.exec(p);
   if (m && m[1] !== name) return `another profile's directory .standards/${m[1]}/`;
@@ -144,6 +147,34 @@ export async function mergeGolangci({ profile, version, fromRel, fromBuf, overla
   return Buffer.from(header + body, 'utf8');
 }
 
+// A navigation hint, not a policy summary: keep details in the verified local RULES.
+export function rulesRel(name) { return name === 'base' ? '.standards/RULES.md' : `.standards/${name}/RULES.md`; }
+function contextIndex(profiles, files) {
+  const lines = [
+    '# Selected standards context', '',
+    'Read base rules, then applicable policies before edits (including cross-cutting decisions, not just matching paths).',
+    'These references are not automatically loaded. Run `node .standards/check.mjs` before handoff; green automated checks do not replace required review or explicit operator/live checks.', '',
+    '| Profile | Read when / scope | Local policy |', '|---|---|---|',
+  ];
+  for (const name of Object.keys(profiles).sort()) {
+    const rel = rulesRel(name);
+    const buf = files.get(rel);
+    let scope = '';
+    if (buf) {
+      scope = buf.toString('utf8').replace(/\r\n/g, '\n').split(/\n\s*\n/)
+        .map(p => p.trim()).find(p => p && !/^(?:#|\||[-*+] |\d+\. |```|<!--)/.test(p)) || '';
+      scope = scope.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim();
+      if (scope.length > 220) scope = `${scope.slice(0, 217)}...`;
+    }
+    scope ||= buf ? `Before work affected by ${name}; read the policy for scope.` : 'Policy missing in selected release; obtain guidance before affected work.';
+    // Escape Markdown control characters: index prose must never introduce remote links or new rows.
+    const plain = s => s.replace(/[\\|<>\[\]]/g, c => `&#${c.charCodeAt(0)};`);
+    const target = rel.slice('.standards/'.length);
+    lines.push(`| ${name}@${profiles[name]} | ${plain(scope)} | ${buf ? `[RULES](${target})` : `Missing: \`${rel}\``} |`);
+  }
+  return Buffer.from(`${lines.join('\n')}\n`);
+}
+
 // -------------------------------------------------------------------- plan (fetch + verify, no writes)
 function lockedVersion(root, name, lockBuf) {
   // The lock lists .standards/<name>/check.json, whose "version" says which release the lock is for.
@@ -159,6 +190,7 @@ function lockedVersion(root, name, lockBuf) {
 export async function plan(root, manifest, src) {
   const profiles = manifest.profiles || {};
   if (!Object.hasOwn(profiles, 'base')) throw new Error('every follower needs the base profile (it vendors .standards/check.mjs): add base@<x.y.z>');
+  if (profiles.base === '1.0.0') throw new Error('base@1.0.0 cannot verify generated context inside .standards/. Select base@1.0.1 or newer (existing followers: standards.mjs upgrade base, or sync.mjs bump base); no files written.');
   const files = new Map(); // rel -> Buffer
   const owner = new Map(); // rel -> profile
   const locks = new Map(); // name -> Buffer (kit SHA256SUMS, verbatim)
@@ -202,6 +234,8 @@ export async function plan(root, manifest, src) {
     for (const g of fragment.generate || []) {
       if (g.kind !== 'golangci-merge') throw new Error(`${name}@${version}: unknown generate kind ${g.kind}`);
       for (const p of [g.to, g.overlay]) if (!safeRel(p) || p.startsWith('.standards/')) throw new Error(`${name}@${version}: bad generate path ${p}`);
+      if (reservedReason(name, g.to)) throw new Error(`${name}@${version}: generate reserved path ${g.to}`);
+      if (sums.has(g.to) || gens.some(({ spec }) => spec.to === g.to)) throw new Error(`${owner.get(g.to) || name} and ${name}: generate collision at ${g.to}`);
       if (!files.has(g.from)) throw new Error(`${name}@${version}: generate source ${g.from} is not in the profile`);
       claim(g.to, name);
       gens.push({ profile: name, version, spec: g });
@@ -214,6 +248,7 @@ export async function plan(root, manifest, src) {
     const overlayBuf = fs.existsSync(oAbs) ? fs.readFileSync(oAbs) : null;
     generated.set(spec.to, await mergeGolangci({ profile, version, fromRel: spec.from, fromBuf: files.get(spec.from), overlayRel: spec.overlay, overlayBuf }));
   }
+  generated.set('.standards/CONTEXT.md', contextIndex(profiles, files));
   return { files, locks, generated };
 }
 
@@ -245,6 +280,7 @@ export function diffPlan(root, p, manifest) {
   const managed = managedShas(root);
   const want = new Map([...p.files, ...p.generated]);
   for (const [n, buf] of p.locks) want.set(`.standards/${n}.SHA256SUMS`, buf);
+  want.set('.standards/generated.SHA256SUMS', generatedSums(p));
   if (manifest) want.set('.standards.json', Buffer.from(`${JSON.stringify(manifestOut(manifest), null, 2)}\n`));
   const write = []; const remove = []; const conflicts = [];
   for (const [rel, buf] of want) {
@@ -268,11 +304,16 @@ export function diffPlan(root, p, manifest) {
     }
     if (name !== 'generated' && !p.locks.has(name)) remove.push(`.standards/${f}`);
   }
+  if (agentsUpdate(root)) write.push('AGENTS.md');
   return { write: write.sort(), remove: [...new Set(remove)].sort(), conflicts };
 }
 
 export function conflictMessage(conflicts) {
   return `conflict: ${conflicts.length} file(s) would be overwritten or deleted that the locks do not vouch for: ${conflicts.map((c) => `${c.path} (${c.reason})`).join(', ')}. Move the change to an overlay file, or re-run with --force.`;
+}
+
+function generatedSums(p) {
+  return Buffer.from([...p.generated.keys()].sort().map(rel => `${sha256(p.generated.get(rel))}  ${rel}\n`).join(''));
 }
 
 // -------------------------------------------------------------------- apply (writes)
@@ -313,13 +354,15 @@ export function apply(root, p, manifest) {
   for (const [rel, buf] of p.files) if (writeIfChanged(abs(rel), buf)) written.push(rel);
   for (const [name, buf] of p.locks) if (writeIfChanged(path.join(std, `${name}.SHA256SUMS`), buf)) written.push(`.standards/${name}.SHA256SUMS`);
   for (const [rel, buf] of p.generated) if (writeIfChanged(abs(rel), buf)) written.push(rel);
-  const genSums = [...p.generated.keys()].sort().map((rel) => `${sha256(p.generated.get(rel))}  ${rel}\n`).join('');
+  const genSums = generatedSums(p);
   const genAbs = path.join(std, 'generated.SHA256SUMS');
-  if (genSums) { if (writeIfChanged(genAbs, Buffer.from(genSums))) written.push('.standards/generated.SHA256SUMS'); } else if (fs.existsSync(genAbs)) fs.rmSync(genAbs);
+  if (genSums.length) { if (writeIfChanged(genAbs, genSums)) written.push('.standards/generated.SHA256SUMS'); } else if (fs.existsSync(genAbs)) fs.rmSync(genAbs);
   if (manifest) {
     const buf = Buffer.from(`${JSON.stringify(manifestOut(manifest), null, 2)}\n`);
     if (writeIfChanged(path.join(root, '.standards.json'), buf)) written.push('.standards.json');
   }
+  const agents = agentsUpdate(root);
+  if (agents && writeIfChanged(path.join(root, 'AGENTS.md'), agents)) written.push('AGENTS.md');
   return { written, removed };
 }
 
@@ -329,14 +372,12 @@ async function postVerify(root) {
   if (failures.length) throw new Error(`post-write verify failed:\n${failures.join('\n')}`);
 }
 
-function appendAgentsLine(root) {
+function agentsUpdate(root) {
   const f = path.join(root, 'AGENTS.md');
-  if (!fs.existsSync(f)) { fs.writeFileSync(f, `${AGENTS_LINE}\n`); return 'created'; }
-  const text = fs.readFileSync(f, 'utf8');
-  if (text.includes(AGENTS_LINE)) return 'present';
+  const text = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+  if (text.split(/\r?\n/).includes(AGENTS_LINE)) return null;
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  fs.writeFileSync(f, `${text}${text === '' || text.endsWith('\n') ? '' : eol}${AGENTS_LINE}${eol}`);
-  return 'appended';
+  return Buffer.from(`${text}${text === '' || text.endsWith('\n') ? '' : eol}${AGENTS_LINE}${eol}`);
 }
 
 // -------------------------------------------------------------------- commands
@@ -355,9 +396,13 @@ function report(verb, r) {
   for (const f of r.removed) console.log(`  - ${f}`);
 }
 
-async function syncTo(root, manifest, src, writeManifest, force) {
+async function syncTo(root, manifest, src, writeManifest, force, dryRun = false) {
   const p = await plan(root, manifest, src);
   const d = diffPlan(root, p, writeManifest ? manifest : null);
+  if (dryRun) {
+    console.log(`sync: dry-run${d.conflicts.length ? `; ${conflictMessage(d.conflicts)}` : ''}`);
+    return { written: d.write, removed: d.remove };
+  }
   if (d.conflicts.length && !force) throw new Error(conflictMessage(d.conflicts));
   const r = apply(root, p, writeManifest ? manifest : null);
   await postVerify(root);
@@ -372,6 +417,7 @@ export async function main(argv) {
   const root = path.resolve(opt('--root') || process.cwd());
   const major = flag('--major');
   const force = flag('--force');
+  const dryRun = flag('--dry-run');
   const [cmd, ...rest] = args;
 
   if (cmd === 'init') {
@@ -384,16 +430,15 @@ export async function main(argv) {
       profiles[m[1]] = m[2];
     }
     const manifest = { kit: DEFAULT_KIT, profiles };
-    const r = await syncTo(root, manifest, kitSource(kitArg || DEFAULT_KIT), true, force);
+    const r = await syncTo(root, manifest, kitSource(kitArg || DEFAULT_KIT), true, force, dryRun);
     report('init', r);
-    console.log(`sync: AGENTS.md line ${appendAgentsLine(root)}`);
     console.log('\nSuggested CI job (add under `jobs:`; copy runs-on and setup steps from the build job):\n');
     console.log(CI_SNIPPET);
     return 0;
   }
   if (cmd === 'sync') {
     const manifest = readManifest(root);
-    report('sync', await syncTo(root, manifest, kitSource(kitArg || manifest.kit), false, force));
+    report('sync', await syncTo(root, manifest, kitSource(kitArg || manifest.kit), false, force, dryRun));
     return 0;
   }
   if (cmd === 'bump') {
@@ -408,15 +453,16 @@ export async function main(argv) {
     if (!to || cmpSemver(to, from) <= 0) {
       const newer = versions.filter((v) => cmpSemver(v, from) > 0);
       console.log(`sync: ${name} ${from} is up-to-date${newer.length && !major ? ` within major ${from.split('.')[0]} (newer major available: ${newer[newer.length - 1]}; use --major)` : ''}`);
+      report('bump', await syncTo(root, manifest, src, false, force, dryRun));
       return 0;
     }
     const next = { ...manifest, profiles: { ...manifest.profiles, [name]: to } };
-    const r = await syncTo(root, next, src, true, force);
+    const r = await syncTo(root, next, src, true, force, dryRun);
     console.log(`sync: bump ${name} ${from} -> ${to}`);
     report('bump', r);
     return 0;
   }
-  throw new Error('usage: sync.mjs init <profile@x.y.z>... | sync | bump <profile> [--major]  [--force] [--kit <url|path>] [--root <dir>]');
+  throw new Error('usage: sync.mjs init <profile@x.y.z>... | sync | bump <profile> [--major]  [--force] [--dry-run] [--kit <url|path>] [--root <dir>]');
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

@@ -20,7 +20,7 @@ end
 
 export const fixture = {
   id: 'ruby-base',
-  profiles: ['base@1.0.0', 'ruby-base@1.0.0'],
+  profiles: ['base@1.0.1', 'ruby-base@1.0.0'],
   files: {
     '.gitignore': '.rubocop_cache/\n',
     '.rubocop.yml': 'inherit_from: .standards/ruby-base/rubocop.yml\n',

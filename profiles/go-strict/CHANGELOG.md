@@ -1,5 +1,9 @@
 # go-strict
 
+## 1.0.1
+
+- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
+
 energy-cli's golangci v2 config (go-base linters + gosec, gocritic, exhaustive, misspell, bodyclose) + nolintlint,
 go vet, gofmt. Standalone: not layered on go-base.
 

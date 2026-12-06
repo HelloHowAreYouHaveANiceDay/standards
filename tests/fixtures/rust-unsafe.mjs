@@ -55,7 +55,7 @@ const SUITES = '{ "suites": [ { "id": "miri", "run": ["node", ".standards/rust-u
 
 export const fixture = {
   id: 'rust-unsafe',
-  profiles: ['base@1.0.0', 'rust-base@1.0.0', 'rust-unsafe@1.0.1'],
+  profiles: ['base@1.0.1', 'rust-base@1.0.0', 'rust-unsafe@1.0.1'],
   files: {
     '.gitignore': 'target/\n',
     'Cargo.toml': '[workspace]\nresolver = "2"\nmembers = ["safe", "ffi", "app"]\n',

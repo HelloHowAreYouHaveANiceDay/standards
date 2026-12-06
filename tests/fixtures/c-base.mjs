@@ -17,7 +17,7 @@ const OFF_WITH_REASON = 'int a;\n// clang-format off: aligned table\nint   b  = 
 
 export const fixture = {
   id: 'c-base',
-  profiles: ['base@1.0.0', 'c-base@1.0.0'],
+  profiles: ['base@1.0.1', 'c-base@1.0.0'],
   files: {
     '.clang-format-ignore': '# fixture: third-party code, not ours\nthird_party/**\n',
     // vendored AND carries an unreasoned `clang-format off`: ignored files are skipped by the marker check too.

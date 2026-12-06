@@ -1,5 +1,9 @@
 # go-base
 
+## 1.0.1
+
+- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
+
 Standalone golangci v2 config (errcheck, govet, staticcheck, unused, ineffassign, nolintlint) + go vet + gofmt.
 Pick go-base OR go-strict (both generate `.golangci.yml`).
 

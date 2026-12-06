@@ -87,7 +87,7 @@ const PAGE = `<!doctype html>
 
 export const fixture = {
   id: 'ui-kit',
-  profiles: ['base@1.0.0', 'ui-kit@1.3.0'],
+  profiles: ['base@1.0.1', 'ui-kit@1.3.0'],
   files: {
     'design/pack.json': packJson(),
     'design/tokens.css': TOKENS,
