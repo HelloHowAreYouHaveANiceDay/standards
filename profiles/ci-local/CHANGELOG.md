@@ -1,13 +1,44 @@
 # ci-local
 
-## 1.7.1
-
-- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
-
 Builder-side CI (spec `_design-ci/spec-builder-side-ci.v3.md`, slice S0a): the vendored, zero-dependency
 `.standards/ci-local/ci.mjs`, driven by the repo-owned manifest `ci/suites.json`. The harness runs `run`, `sign` and
 `publish`; `verify` / `status` are the mechanical gate. The gate in the follower's own CI only lints the manifest
 and allowed signers (`check-manifest`); no tests run on GitHub.
+
+## 1.8.0
+
+No single OS blocks an any-mode tree (owner decision, libo 2026-11-29: "No single os should be blocking."). Replaces the
+1.3.0 rule for `os_required: "any"` only; all-of lists are unchanged. `VERSION` is 1.8.0, so a tree that re-syncs re-runs
+once (`ci-version-mismatch`). Minor (a relaxation): no follower code can newly fail; manifest, record schema
+(`ci-record/1`) and `allowed_signers.org` unchanged.
+
+- Carry forward the worker `RULES.md` shipped in 1.7.1, byte-identical to current source. The original unmerged
+  1.8.0 candidate predated that policy and would delete it during a follower upgrade. Rebuilt the draft with
+  `scripts/release.mjs` in a fresh staging kit, adding the policy and regenerating SHA256SUMS; existing payload
+  bytes and every version already on main are unchanged. A real 1.7.1 -> 1.8.0 sync/bump regression verifies that
+  the policy and its lock entry survive. This corrects an unpublished candidate, not a published release.
+- Any-mode, at least one usable record passes: the verdict is pass. Every failing usable record (another OS's, or a
+  replaced red of the same OS, see below) is reported under `notes` as `record-failed-nonblocking` with `os`, `signer`,
+  `reason`, `failed_suites` (suite ids with status `failed`), `failed_tests` (when the record carries 1.7.0 ids) and
+  `replaced: true` for a record a later publish replaced. `status` posts success with the description
+  `pass (<os> failed: <suites, or the reason when no suite failed>; ...)`, e.g. `pass (windows failed: functions-local-test)`;
+  human `verify` prints `[non-blocking: ...]`.
+- The per-suite required checks then read the passing records only; their abuse checks (`skipped-os-abuse`,
+  `skipped-path-abuse`, `skipped-absent-abuse`, `suite-missing`) still apply to those records. One exception keeps an
+  OS-bound suite honest: a required suite that every passing record reports `skipped:os` and that `failed` on a failing
+  record of its own OS is `suite-failed` (`... (no passing record runs it)`), not pending "needs a <os> host".
+- Every usable record fails: fail as before (`record-failed` per record, `suite-failed` per suite).
+- No record yet / no usable record / a required OS-bound suite with no host: pending as before.
+- Same OS (decision): the 1.3.0 "never out-voted" rule now holds only while no record passes. In any-mode a replaced red
+  (a host re-running the same tree) is non-blocking once any record passes, the same host's later pass included; it is
+  still reported, with `replaced: true`. A flaky red re-run to green therefore passes, with the red kept visible in the
+  status description. In all-of mode a replaced red still fails the tree (1.3.0 unchanged).
+- Kit tests: on macOS run `npm test` with `TMPDIR` on a real path (e.g. under `/private/tmp`). With the default
+  `/var/folders/...` (a symlink) the released 1.0.1 compat test and ~24 check/release/deploy tests fail on main too.
+
+## 1.7.1
+
+- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
 
 ## 1.7.0
 
