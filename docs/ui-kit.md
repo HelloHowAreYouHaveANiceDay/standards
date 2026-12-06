@@ -42,7 +42,7 @@ major version of the pack. Full grammar: RULES.md.
 | P8 | **One spacing grid**, 4px unit. | UK2 |
 | P9 | **Touch targets** >= 24px (AA) and >= 44px under a coarse pointer. | UK2 (token), review |
 | P10 | **One icon family per pack**; icon-only controls have an accessible name. | review |
-| P11 | **Every mark earns its place.** | review |
+| P11 | **Every mark earns its place.** Decoration must clarify hierarchy, state, action or the property's identity, not merely make a screen look finished. | review |
 | P12 | **Dark is a second assignment of the same names**, never component branches; it passes P4 again. Dark is optional per pack. | UK2, UK3 |
 | P13 | **One breakpoint list per pack.** Media and container queries use the widths in `pack.json` `breakpoints` (default 640/768/1024/1280px), range syntax preferred; anything else is waived with a reason. | UK14 |
 | P14 | **Fixed and sticky layers stay small on phones.** At narrow widths a sticky offer bar caps its height and never hides the first-viewport answer or CTA (320x568). | UK15, review |
@@ -65,6 +65,37 @@ names and their meanings, the floors in P4-P6 and P9, or the 4px unit.
 10. New or changed `@media`/`@container`: width from `pack.json` `breakpoints`, range syntax, no `var()`; any waiver has a real reason. (UK14, P13)
 11. Fixed or sticky UI at narrow widths: height capped in the same rule; on a 320x568 screen the answer and the CTA stay visible with the bar open. (UK15, P14)
 12. Funnel markup: every funnel part the site shows carries its contract `data-ui-role` (one name per element); a new part needs a kit role first, not a local name. (UK13, P15)
+
+## 4a. First-pass craft: copy, status and composition
+
+Apply these rules while drafting the first screen, not as optional polish after implementation. Before presenting a UI
+PR as complete, inspect the rendered desktop and phone task flow, including loading, empty and error states. Fix the
+smells below and summarize material removals or justified exceptions in the PR; do not add a ceremonial checklist of
+empty answers. Passing lint alone does not establish copy quality, useful hierarchy or design quality.
+
+- **User language, not prompt residue.** Name the person's action and outcome, not database fields, build tools or the
+  development brief. Replace "Save as known people" with "Add contacts". Keep verified facts that affect trust or a
+  decision: "Files stay on this device" can matter for sensitive documents; "Powered by WebAssembly" usually does not.
+- **Literal copy without repetition.** Use specific nouns and verbs instead of "Supercharge", "Unlock" or generic
+  slogans. Make the button label useful before adding help that repeats it. Keep instructions, units, constraints,
+  accessibility text and recovery guidance that users actually need; sparse must not become cryptic.
+- **Real, useful status only.** Remove invented telemetry and decorative LIVE, VERIFIED or SYSTEM READY badges. Show
+  status when it informs a decision or resolves uncertainty; Saved and Connected can be useful normal states. Never
+  imply a live connection, verification or progress that the system does not actually observe. Do not pulse static
+  status. Any permitted motion must communicate something and meet P6; Broadsheet's no-motion rule remains stricter.
+- **Hierarchy before containers.** Use alignment, spacing, type and rules before adding bordered cards. Remove nested
+  boxes, decorative tabs and repeated equal-priority cards that obscure the primary answer or workspace. Cards and
+  grids remain valid for real groups and comparison; asymmetry is not a goal in itself.
+- **Labels and icons earn their place.** Remove repeated uppercase/mono eyebrows that merely restate headings and
+  emoji used as heading or control decoration. Keep meaningful categories, field labels, metadata, mono compared
+  figures and useful icons from the pack's one family. Do not replace clear words with unexplained symbols.
+- **Identity, not a counter-template.** Choose palette, type and composition for the product's audience and job. Neither
+  purple gradients nor oatmeal/serif/mono styling proves quality. Preserve approved distinctive assets and own-pack
+  identities; do not impose Broadsheet on unrelated properties or add effects because a page "looks too plain".
+
+These are manual design requirements, not new lint rules or blanket bans on colors, typefaces, cards or kickers.
+Remove ornaments before labels, focus indicators, usable targets or error recovery. Existing accessibility floors,
+pack contracts and owner decisions remain in force.
 
 ## 5. Which properties converge
 
@@ -169,6 +200,10 @@ Review rubric (not lintable):
 - UK13-UK15 are WARN in 1.3.0 and FAIL in 2.0.0: clear the warnings when the property is next worked on.
 
 ## 7. Sources
+
+First-pass craft adapts the aligned principles in [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb/3a763f1c06cd710e21c7d5966256ac6ac8809e2c),
+approved by libo in Slack thread `1796578627.128619`. Its model-training explanations and blanket aesthetic bans are
+not adopted; useful feedback, verified trust facts, accessibility and property-specific identity remain protected.
 
 WCAG 2.2 (1.4.1, 1.4.3, 1.4.11, 2.3.3, 2.4.7, 2.4.13, 2.5.5, 2.5.8); Broadsheet design decisions D2-D7; naming shapes follow
 Carbon (`text-secondary`, `background-hover`), Polaris (`bg-surface-secondary-hover`) and SLDS 2 (`on-surface-2`); DTCG name

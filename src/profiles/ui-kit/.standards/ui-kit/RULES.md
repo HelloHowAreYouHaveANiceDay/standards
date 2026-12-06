@@ -162,6 +162,33 @@ is not in `map` or `keep`. Run it as one commit, separate from any look change.
 
 Read before changing `design/`, UI code, brand identity or distinctive assets. These decisions are not lintable; green UK checks do not constitute owner approval (kit `docs/ui-kit.md`, review rubrics).
 
+### First-pass craft: copy, status and composition
+
+Apply while drafting, not only at final review. Every mark must clarify hierarchy, state, action or the property's
+identity. Do not add effects merely because a screen looks plain. Before calling a UI PR complete, inspect the rendered
+desktop and phone task flow, including loading, empty and error states; fix these smells and note material removals or
+justified exceptions in the PR. Lint does not judge copy, composition or taste.
+
+- Write the user's action/outcome, not prompt residue, database labels or implementation details. Keep verified privacy
+  or capability facts that affect trust; "Files stay on this device" is not the same as backend jargon.
+- Use specific, literal nouns and verbs. Remove generic slogans and help that only repeats a button; retain necessary
+  labels, instructions, units, constraints and recovery guidance.
+- Show only observed, useful status. No fake LIVE/VERIFIED/SYSTEM READY furniture or pulsing static badges. Saved and
+  Connected are valid when they resolve uncertainty. Motion must communicate something and meet reduced-motion rules;
+  a pack's stricter no-motion policy still applies.
+- Establish hierarchy with alignment, spacing, type and rules before adding cards. Remove nested boxes, decorative
+  tabs and equal-priority card walls that bury the answer/action; keep containers that represent real groups.
+- Remove redundant uppercase/mono eyebrows and decorative emoji in headings/controls. Keep useful categories, field
+  labels, metadata, mono compared figures and functional icons from the pack's one family.
+- Match the product's audience/job, not a generic purple template or its oatmeal/serif/mono counter-template. Preserve
+  approved distinctive assets and own-pack identities; do not impose Broadsheet everywhere.
+
+These are manual requirements, not new lint rules or blanket bans on colors, typefaces, cards or kickers. Remove
+ornaments before labels, focus, usable targets or recovery. Accessibility floors, pack contracts and owner decisions
+remain in force. Full examples: standards `docs/ui-kit.md` section 4a.
+
+### Owner decisions
+
 Every new or changed mark, spot colour or name needs libo or pyline's approval on the generated brand page. The design card proposes two directions (`design/brand/` files plus `brand.html`, screenshots for the PR); the owner picks one and an implementation card applies it. Workers supply the alternatives and result notes, never self-approve. The kit rubric names Opus for proposal and Sonnet for application; those model names do not themselves approve any design.
 
 Review: the mark reads at 16px, works in one colour, is unique in its category (search competitors), uses a stated grid/simple shapes, avoids well-known look-alikes, and matches the property's voice and exact `brand.name` casing.

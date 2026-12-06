@@ -1,0 +1,13 @@
+b9f0677912dc4b6f869a0de5559618485427ff64dc065d06b7a847303eeeefe1  .standards/ui-kit/RULES.md
+d92303bb087205e069b498840196cfd74bac226fa682b3a53ad8fbff819df90c  .standards/ui-kit/check.json
+bce7bc9a5dba2848ae8eb3183d55a64ae54f4884d836cab3b625ca2ce561593a  .standards/ui-kit/contract.json
+184cc9e0d973ceeb133460e793096048dc5bb9440d9b63bdad7f26260055de18  .standards/ui-kit/contrast.mjs
+25dfc41b32d126accf2277b8d3eedc4273bc2e99aa71fd762c70f99e7801b563  .standards/ui-kit/lint.mjs
+b51787f7157a2c5c884b2a4b34f3e3af3a7cdce19611bfbfb6ee8613fa30da34  .standards/ui-kit/placeholder-rasters.mjs
+6d16895807a732f782a30abb663c0a08265ec00a68494a7e2bb0fd51699d4d59  .standards/ui-kit/templates/pack/DESIGN.md
+14e872edf2c1cfab8439073c2a4ea744f555069d8141063adcf4a53498b54098  .standards/ui-kit/templates/pack/base.css
+d78b91d6385181c364cc8055e6a55b194b089585fb6c323c463de0a1fc4a322f  .standards/ui-kit/templates/pack/brand/mark-mono.svg
+ab159b916242c638d181272ee1b2b7f5e8f5890af22e4100e9734f16e9b24cfa  .standards/ui-kit/templates/pack/brand/mark.svg
+4ac51bfd4cc1f6587f1279cae8177e1882e09fab115431b5f2596aa597a867ea  .standards/ui-kit/templates/pack/pack.json
+3a80cf550bb6e847ee573e71de02342794dcd72413e8da9970f4293637549d72  .standards/ui-kit/templates/pack/tokens.css
+7936ffee328a1c483fa4353e61e038d199ad58106551cc5054d9c366ac8baf5e  .standards/ui-kit/ui-gen.mjs
