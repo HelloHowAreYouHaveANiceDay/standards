@@ -1,9 +1,5 @@
 # ci-local
 
-## 1.7.1
-
-- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
-
 Builder-side CI (spec `_design-ci/spec-builder-side-ci.v3.md`, slice S0a): the vendored, zero-dependency
 `.standards/ci-local/ci.mjs`, driven by the repo-owned manifest `ci/suites.json`. The harness runs `run`, `sign` and
 `publish`; `verify` / `status` are the mechanical gate. The gate in the follower's own CI only lints the manifest
@@ -34,6 +30,10 @@ once (`ci-version-mismatch`). Minor (a relaxation): no follower code can newly f
   status description. In all-of mode a replaced red still fails the tree (1.3.0 unchanged).
 - Kit tests: on macOS run `npm test` with `TMPDIR` on a real path (e.g. under `/private/tmp`). With the default
   `/var/folders/...` (a symlink) the released 1.0.1 compat test and ~24 check/release/deploy tests fail on main too.
+
+## 1.7.1
+
+- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
 
 ## 1.7.0
 
