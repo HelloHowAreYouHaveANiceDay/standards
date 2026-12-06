@@ -1,3 +1,4 @@
+7477c123dab2d6258cd3dba1bca54a130098938df4015ab5f916a200c859d962  .standards/ci-local/RULES.md
 50f925a20e9d14ece6c43ba447874519c11a03b2c8a32d1ab6dcb93c74df3696  .standards/ci-local/allowed_signers.org
 d9bad1a75c2aa8da41c078db1a60a25a7081e4663cdaf0dd08921e092f12d2c4  .standards/ci-local/check.json
 f43e2d5cf5b65f0697a16fe0b80415a02aa09d155db96ec4d5d56b1bfe969934  .standards/ci-local/ci.mjs

@@ -12,6 +12,11 @@ No single OS blocks an any-mode tree (owner decision, libo 2026-11-29: "No singl
 once (`ci-version-mismatch`). Minor (a relaxation): no follower code can newly fail; manifest, record schema
 (`ci-record/1`) and `allowed_signers.org` unchanged.
 
+- Carry forward the worker `RULES.md` shipped in 1.7.1, byte-identical to current source. The original unmerged
+  1.8.0 candidate predated that policy and would delete it during a follower upgrade. Rebuilt the draft with
+  `scripts/release.mjs` in a fresh staging kit, adding the policy and regenerating SHA256SUMS; existing payload
+  bytes and every version already on main are unchanged. A real 1.7.1 -> 1.8.0 sync/bump regression verifies that
+  the policy and its lock entry survive. This corrects an unpublished candidate, not a published release.
 - Any-mode, at least one usable record passes: the verdict is pass. Every failing usable record (another OS's, or a
   replaced red of the same OS, see below) is reported under `notes` as `record-failed-nonblocking` with `os`, `signer`,
   `reason`, `failed_suites` (suite ids with status `failed`), `failed_tests` (when the record carries 1.7.0 ids) and
