@@ -80,6 +80,10 @@ Go overrides: the follower-owned `.golangci.local.yml` (a reason comment per ent
 goes to `.standards/generated.SHA256SUMS`, and the header records the overlay's sha. check.mjs therefore catches both a
 hand edit of `.golangci.yml` and an overlay edited without a re-sync.
 
+Spec authors: see [Writing a spec people can read](docs/readable-specs.md) for the
+source template, a filled-in example, and release/adoption notes. Named checks and
+short prose do not require coded decision/acceptance references.
+
 ## Issue and PR writing
 
 [Writing standard and adoption](docs/issue-pr-writing.md): one short local guide, reusable issue/PR templates,
