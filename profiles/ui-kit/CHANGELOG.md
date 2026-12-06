@@ -1,5 +1,12 @@
 # ui-kit
 
+## 1.3.2
+
+- Make motivated visuals, user-language copy, useful observed status, hierarchy before containers, functional labels/icons
+  and product-specific identity first-pass requirements in local worker policy and the central review rubric.
+- Require rendered desktop/phone and loading/empty/error inspection before presenting UI work as complete. Preserve
+  accessibility, useful feedback, verified privacy facts and approved identities. No checker or token-contract change.
+
 ## 1.3.1
 
 - Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
