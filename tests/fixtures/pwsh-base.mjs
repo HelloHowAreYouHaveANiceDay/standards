@@ -26,7 +26,7 @@ const SUPPRESS = (extra) => `function Invoke-Thing {\n    [Diagnostics.CodeAnaly
 
 export const fixture = {
   id: 'pwsh-base',
-  profiles: ['base@1.0.0', 'pwsh-base@1.0.0'],
+  profiles: ['base@1.0.1', 'pwsh-base@1.0.0'],
   files: { 'scripts/hello.ps1': CLEAN },
   prepare: (dir, h) => {
     const r = h.run('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major']);

@@ -1,5 +1,9 @@
 # stripe
 
+## 1.0.1
+
+- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
+
 Stripe payment security for every repo that calls the Stripe API or receives Stripe webhooks (standard: kit
 `docs/stripe.md`). One zero-dependency, offline checker, `lint.mjs`, with rules S1-S8: no key material in git or built
 output, secrets only as secrets, no secret behind a browser-inlined prefix, verified webhooks, a server that refuses a

@@ -116,6 +116,7 @@ export function verifyLocks(root) {
     const g = expected.find((e) => e.to === file);
     const overlayHint = g && g.overlay ? `; overrides go in ${g.overlay}, then re-run sync` : '; re-run sync';
     if (got !== want) { fail('generated', file, `sha256 ${got} != ${genRel} ${want} -- generated file, never edit it by hand${overlayHint}`); continue; }
+    listed.add(file); // Generated paths inside .standards/ are managed too, only after hash verification.
     if (g && g.overlay) {
       const stamp = overlayStamp(buf.toString('utf8'));
       const oAbs = path.join(root, ...g.overlay.split('/'));

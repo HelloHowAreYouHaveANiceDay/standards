@@ -1,0 +1,3 @@
+b2d6923f1c89460f433c7971eb7b08462b9339a3ae812f6f7fe23bdae28c0b1c  .standards/stripe/RULES.md
+941df456b738735737ca7f9e9152bbf0538223f07b0a29a12d2e9dc54470a4f0  .standards/stripe/check.json
+8e88af3aad79e9ffc5f4454e424cc4df67b4890254e31d2d7736738fe5ace37c  .standards/stripe/lint.mjs

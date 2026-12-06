@@ -34,7 +34,7 @@ const PROCESS_ID_MODERN = 'namespace Fixture;\n\npublic static class Pid\n{\n   
 
 export const fixture = {
   id: 'dotnet-base',
-  profiles: ['base@1.0.0', 'dotnet-base@1.0.0', 'dotnet-addin@1.0.0'],
+  profiles: ['base@1.0.1', 'dotnet-base@1.0.0', 'dotnet-addin@1.0.0'],
   files: {
     'global.json': '{\n  "sdk": { "version": "10.0.100", "rollForward": "latestFeature" }\n}\n',
     'Directory.Build.props': '<Project>\n  <Import Project="$(MSBuildThisFileDirectory).standards/dotnet-base/dotnet.props" />\n</Project>\n',

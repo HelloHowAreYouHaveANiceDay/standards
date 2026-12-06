@@ -7,7 +7,7 @@ const CONFIG = '{\n  "site": "fixture.example",\n  "bases": { "preview": "https:
 
 export const fixture = {
   id: 'ui-audit',
-  profiles: ['base@1.0.0', 'ui-audit@1.0.0'],
+  profiles: ['base@1.0.1', 'ui-audit@1.0.0'],
   files: { 'design/audit.json': CONFIG },
   inject: (dir, h) => {
     for (const f of ['audit.mjs', 'RULES.md', 'check.json', 'templates/audit.json']) {

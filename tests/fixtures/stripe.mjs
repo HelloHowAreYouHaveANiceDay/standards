@@ -23,7 +23,7 @@ const SCOPE = '{\n  "key": "STG_STRIPE_CHECKOUT_KEY",\n  "permissions": ["Checko
 
 export const fixture = {
   id: 'stripe',
-  profiles: ['base@1.0.0', 'stripe@1.0.0'],
+  profiles: ['base@1.0.1', 'stripe@1.0.0'],
   files: {
     'wrangler.toml': 'name = "fixture"\n\n[vars]\nREPORT_SALES_ENABLED = "0"\n',
     'stripe.scope.json': SCOPE,

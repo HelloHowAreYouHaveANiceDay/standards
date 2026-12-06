@@ -42,7 +42,7 @@ const WF = '.github/workflows/ci.yml';
 
 export const fixture = {
   id: 'gha-base',
-  profiles: ['base@1.0.0', 'gha-base@1.1.0'],
+  profiles: ['base@1.0.1', 'gha-base@1.1.0'],
   files: { [WF]: workflow(), '.github/dependabot.yml': DEPENDABOT },
   inject(dir, h) {
     const expectFail = (what, re) => {

@@ -1,0 +1,14 @@
+{
+  "profile": "stripe",
+  "version": "1.0.1",
+  "commands": [
+    {
+      "id": "stripe-lint",
+      "tool": "lint",
+      "run": [
+        "node",
+        ".standards/stripe/lint.mjs"
+      ]
+    }
+  ]
+}

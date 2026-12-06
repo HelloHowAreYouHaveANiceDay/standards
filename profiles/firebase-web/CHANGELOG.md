@@ -1,5 +1,9 @@
 # firebase-web
 
+## 2.0.1
+
+- Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.
+
 Firebase web apps (Firestore/Auth/Storage/Hosting): one zero-dependency, offline lint (rules tracked, not open, loaded by a
 rules test; no committed keys or .env; modular SDK; pinned CLI; firebase / rules-unit-testing majors agree) plus
 RULES.md. Language-agnostic: pairs with base and any language profile.
