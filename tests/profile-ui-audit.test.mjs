@@ -367,6 +367,11 @@ test('CLI: missing config, missing Playwright, and live checkout without expireS
   r = node([AUDIT, '--config', 'audit.json'], { cwd: dir });
   assert.equal(r.code, 2); assert.match(r.out, /expireSessions/);
   fs.writeFileSync(path.join(dir, 'audit.json'), JSON.stringify({ bases: { live: 'https://example.com' }, steps: [{ id: 'a', url: '/' }] }));
+  // An ancestor may have Playwright installed (including on builder hosts).
+  // Shadow it with an unexported package so this fixture really lacks the dependency.
+  const unavailable = path.join(dir, 'node_modules', 'playwright');
+  fs.mkdirSync(unavailable, { recursive: true });
+  fs.writeFileSync(path.join(unavailable, 'package.json'), JSON.stringify({ name: 'playwright', exports: {} }));
   r = node([AUDIT, '--config', 'audit.json', '--from', dir], { cwd: dir });
   assert.equal(r.code, 2); assert.match(r.out, /Playwright not found from .*npm i -D -E playwright/s);
   r = node([AUDIT, '--help'], { cwd: dir });
