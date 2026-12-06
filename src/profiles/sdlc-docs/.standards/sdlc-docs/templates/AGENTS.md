@@ -20,6 +20,7 @@ repo: <name>
 - Current state: spec front matter + git log/tags + the configured tracker. There is no STATUS.md.
 
 ## Rules
+- Before implementation or review, read `.standards/sdlc-docs/testing.md`. Keep repo-specific test commands here, not a copy of that policy.
 - Before writing an issue or PR, read `.standards/sdlc-docs/writing.md`; also read it before a factory result handoff. Examples are optional in `.standards/sdlc-docs/writing-examples.md`. In headless factory runs, put rationale and actual verification in the permitted result fields, not a code-host write.
 - Tasks use the repo's configured tracker. Preserve required `Spec: docs/specs/NNNN-slug.md@vN (AC ids)` references; use `none (<reason>)` only where that workflow permits it.
 - Read the issue body, then this file, then the cited spec's TL;DR, Decided, your ACs and Risks/Out.

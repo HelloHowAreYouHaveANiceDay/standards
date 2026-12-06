@@ -20,7 +20,7 @@ test('source SDLC scope exposes drafting and handoff triggers within the index b
   const scope = read(path.join(std, 'RULES.md')).split('\n\n')[1];
   assert.ok(scope.length <= 220, `scope is ${scope.length} characters`);
   assert.match(scope, /^Read before drafting an issue, PR or factory handoff/);
-  assert.match(scope, /implementing.*spec.*docs of record.*scope\/architecture/);
+  assert.match(scope, /implementing.*reviewing.*testing.*spec.*docs of record.*scope\/architecture/);
 });
 
 test('scaffold routes workers to a local, shipped writing guide', () => {
@@ -57,7 +57,7 @@ test('refresh reaches existing workers without replacing local templates or work
 test('released profile delivers guide and templates through real sync plus scaffold', async () => {
   const { plan, apply, kitSource } = await import('../sync.mjs');
   const root = tmpdir('writing-release-');
-  const manifest = { profiles: { base: '1.0.1', 'sdlc-docs': '1.2.1' } };
+  const manifest = { profiles: { base: '1.0.1', 'sdlc-docs': '1.2.3' } };
   const p = await plan(root, manifest, kitSource(KIT_ROOT));
   apply(root, p, manifest);
   const { pathToFileURL } = await import('node:url');
@@ -70,6 +70,16 @@ test('released profile delivers guide and templates through real sync plus scaff
   assert.match(index, /Read before drafting an issue, PR or factory handoff/);
   const guide = path.join(root, '.standards/sdlc-docs/writing.md');
   assert.equal(read(guide), read(path.join(std, 'writing.md')));
+  const testing = path.join(root, '.standards/sdlc-docs/testing.md');
+  assert.equal(read(testing), read(path.join(std, 'testing.md')));
+  assert.match(read(path.join(root, 'AGENTS.md')), /Before implementation or review, read `\.standards\/sdlc-docs\/testing\.md`/);
+  assert.match(index, /reviewing\/testing/);
+  for (const name of ['writing.md', 'testing.md']) {
+    const text = read(path.join(root, '.standards/sdlc-docs', name));
+    for (const [, rel] of text.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
+      if (!rel.includes(':')) assert.ok(fs.existsSync(path.resolve(path.dirname(testing), rel)), rel);
+    }
+  }
   assert.match(read(path.join(root, '.standards/sdlc-docs/RULES.md')), /\[writing\.md\]\(writing\.md\)/);
   assert.match(read(path.join(root, '.github/ISSUE_TEMPLATE/task.md')), /## Owned paths/);
   assert.match(read(path.join(root, '.github/PULL_REQUEST_TEMPLATE.md')), /## Verification/);

@@ -71,6 +71,10 @@ Retry only after a changed precondition or a diagnosed transient under existing 
 
 Planners keep useful independent work ahead of delivery, ordered by roadmap value. Queue depth is not a target: report the planning/dependency constraint rather than manufacturing filler. Each operator reports its own host; unknown peer state is not idle capacity. No new dashboard or reporting store.
 
+## Testing discipline
+
+Follow the [testing standard](testing.md): acceptance -> one behavior at a time (failing test -> code -> refactor) -> independent verification -> deploy/read-back where applicable. Use existing coverage and the cheapest adequate layer; no test-per-function, coverage quota or mandatory test-plan document. Preserve required spec references and approval/CI gates.
+
 ## PRs and done
 
 PRs explain why/what changed, actual verification and remaining gaps without repeating the issue. Workers retain existing permissions/result fields; the factory publisher must carry their supported evidence into the final PR. A template alone does not fix an adapter's explicit PR body.
