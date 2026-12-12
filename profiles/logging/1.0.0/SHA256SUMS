@@ -1,5 +1,5 @@
-5dd0e637bec1c9839eee501b89389c846430f8a42e0e4c10bb1c79a2beb03205  .standards/logging/RULES.md
+ab38cc42ba28a47c9e24fc34f0abbf85a2a63d512f122d09127a6ea1aa77a258  .standards/logging/RULES.md
 080cd9a5bac010595543560b7db39575f250f5f773b700f550db6474e0ce632d  .standards/logging/check.json
 6d85065fe75d1d934ba429ebea3ee34940c81bab7d42b4219aee21748aaac885  .standards/logging/lint.mjs
 1bee7d323a181156449e1d96d1518713a3fbeab37f6daeb1e6171b780d8a1530  .standards/logging/log.d.ts
-dafadb7437c38c368b9b6185f3f3612c46dbdbe03a834b0fc08143ec76bef0ea  .standards/logging/log.mjs
+6b267f66c6dc9d2605d5b21824c459e27041adaaf2fb9cbfd685f19e9277c0bf  .standards/logging/log.mjs

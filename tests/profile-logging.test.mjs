@@ -209,7 +209,7 @@ test('shim: one JSON line with the core keys; INFO to console.log, WARNING/ERROR
   assert.equal(lines[1].j.tool, 'flood');
   assert.equal(lines[2].j.error.type, 'TypeError');
   assert.equal(lines[2].j.error.message, undefined, 'an exception never logs its message');
-  assert.equal(typeof lines[2].j.error.stack, 'string');
+  assert.equal(lines[2].j.error.stack, undefined, 'an exception never logs its stack');
   assert.ok(!lines.some((x) => x.x.includes('\n')), 'one line each');
 });
 
@@ -259,7 +259,7 @@ test('shim: withLogging logs a throw (path only, cause from the error) and rethr
   assert.equal(lines[0].j.event, 'request.failed');
   assert.equal(lines[0].j.path, '/a');
   assert.equal(lines[0].j.cause, 'upstream_timeout');
-  assert.deepEqual(Object.keys(lines[0].j.error), ['type', 'stack'], 'type and frames only, never the message');
+  assert.deepEqual(Object.keys(lines[0].j.error), ['type'], 'type only, never the message or stack');
   assert.ok(!lines[0].x.includes('boom'), lines[0].x);
   assert.ok(!lines[0].x.includes('?') && !lines[0].x.includes('address='), lines[0].x);
   const sched = s.withLogging('svc', { async scheduled() { throw new Error('cron broke'); } });
@@ -350,10 +350,9 @@ test('finding 1: automatic exception logging (fetch, scheduled, upstream) never 
   assert.equal(lines.length, 4);
   for (const { j, x } of lines) {
     assert.deepEqual(leaks(x), [], x);
-    assert.deepEqual(Object.keys(j.error), ['type', 'stack']);
+    assert.deepEqual(Object.keys(j.error), ['type']);
     assert.equal(j.error.type, 'Error', 'an unsafe Error name falls back to Error');
   }
-  assert.equal(lines[0].j.error.stack, '    at run (file:///w.js:3:4)', 'frame lines only; a frame whose location is not a clean V8 location is dropped');
   assert.equal(lines[2].j.upstream, 'api.x.test', 'credential-free hostname only');
   const more = capture(() => {
     s.logger({ service: `svc ${EMAIL}`, request_id: `r ${STREET}` }).info(`ev ${EMAIL}`, 'm', {
@@ -371,15 +370,31 @@ test('finding 1: automatic exception logging (fetch, scheduled, upstream) never 
 });
 
 test('finding 1 (re-review): a mutated message after the stack was cached, and values that change between reads, never leak', async () => {
+  // Every way the review found to smuggle message text into a cached stack: a later message change, a prefix-truncated
+  // message (location-only and function-shaped continuation lines), and name/message getters swapped in after caching.
+  const variants = [
+    (e) => { e.message = 'reclassified'; },
+    (e) => { e.message = 'lookup failed'; },
+    (e) => { Object.defineProperty(e, 'message', { get: () => 'lookup failed' }); },
+  ];
+  let k = 0;
   const cached = () => {
-    const e = new Error(`lookup failed\n    at ${EMAIL} ${STREET} token=${TOKEN}`);
+    const i = k++ % 4;
+    if (i === 3) {
+      const e = new Error('');
+      e.name = `Custom\n    at ${EMAIL} ${TOKEN} (/app/worker.js:1:2)`;
+      void e.stack;
+      Object.defineProperty(e, 'name', { get: () => 'Custom' });
+      return e;
+    }
+    const e = new Error(i === 1 ? `lookup failed\n    at /${TOKEN}:1:2` : `lookup failed\n    at ${EMAIL} ${STREET} ${TOKEN} (/app/worker.js:1:2)`);
     void e.stack;
-    e.message = 'reclassified';
+    variants[i](e);
     return e;
   };
   const errs = [];
   const lines = await capture(async () => {
-    for (const run of [
+    for (let v = 0; v < 4; v++) for (const run of [
       () => s.withLogging('svc', { async fetch() { const e = cached(); errs.push(e); throw e; } }).fetch(new Request('https://x/a'), {}, {}),
       () => s.withLogging('svc', { async scheduled() { const e = cached(); errs.push(e); throw e; } }).scheduled({ cron: '0 * * * *' }, {}, {}),
       () => s.upstream(s.logger({ service: 'svc' }), 'api.x.test', async () => { const e = cached(); errs.push(e); throw e; }),
@@ -391,10 +406,13 @@ test('finding 1 (re-review): a mutated message after the stack was cached, and v
     const odd = { get cause() { return ++reads === 1 ? 'bug' : `${EMAIL} ${TOKEN}`; } };
     await assert.rejects(s.withLogging('svc', { async fetch() { throw odd; } }).fetch(new Request('https://x/b'), {}, {}), (got) => got === odd);
   });
-  assert.equal(lines.length, 5);
+  assert.equal(lines.length, 14);
   for (const { x } of lines) assert.deepEqual(leaks(x), [], x);
-  for (const { j } of lines.slice(0, 3)) assert.equal(j.error.stack, '', 'a stack whose header no longer matches fails closed');
-  assert.equal(lines[4].j.cause, 'bug');
+  for (const { j } of lines.slice(0, 12)) assert.deepEqual(Object.keys(j.error), ['type'], 'no stack text at all');
+  assert.ok(!lines.some(({ x }) => x.includes('worker.js') || x.includes(':1:2')), 'no frame-shaped message text either');
+  assert.equal(lines[13].j.cause, 'bug');
+  const named = capture(() => { for (const n of ['TypeError', 'AbortError', 'DOMException', 'sk_live_FAKE', 'Custom', `${TOKEN}Error`]) s.logger({ service: 'svc' }).error('e.t', 'm', { error: Object.assign(new Error('x'), { name: n }) }); });
+  assert.deepEqual(named.map(({ j }) => j.error.type), ['TypeError', 'AbortError', 'DOMException', 'Error', 'Error', 'Error'], 'only a class-like ...Error/...Exception name');
 });
 
 test('finding 2: env-only Workers (JSONC and TOML) are checked for L1 and their entry points for L2', () => {
@@ -468,7 +486,7 @@ test('finding 5: whatever the app throws is rethrown by strict identity (throwin
     }
   });
   assert.equal(lines.length, 8, 'each failure still logs');
-  for (const { j } of lines) assert.deepEqual([j.error.type, j.error.stack], ['Error', '']);
+  for (const { j } of lines) assert.deepEqual(j.error, { type: 'Error' });
   assert.deepEqual(lines.filter((x) => x.j.event === 'upstream.call').map((x) => x.j.cause), Array(4).fill('upstream_error'));
 });
 

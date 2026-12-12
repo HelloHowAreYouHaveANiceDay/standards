@@ -33,7 +33,7 @@ One flat JSON object per line, GCP key names, mapped to OpenTelemetry. The platf
 | `service` | yes | Worker / function codebase name |
 | `request_id` | on request paths | `cf-ray` on Workers; the trace id from `X-Cloud-Trace-Context` on GCP |
 | `cause` | on WARNING and ERROR | `upstream_timeout`, `upstream_error`, `auth_expired`, `quota`, `bad_input` or `bug` |
-| `error` | with an exception | `{type, stack}`: a sanitized Error name (default `Error`) and the stack's frame lines only, never the message |
+| `error` | with an exception | `{type}`: a sanitized Error name (default `Error`) only, never the message or stack |
 | `upstream`, `status`, `dur_ms` | on upstream calls | host, HTTP status, latency |
 | anything else | free | shapes, not values: ids, counts, codes |
 
@@ -53,9 +53,9 @@ One flat JSON object per line, GCP key names, mapped to OpenTelemetry. The platf
     `address` (any case) and any key ending in `token`, `_token` or `secret` become `"[redacted]"`. Strings are capped
     at 2048 UTF-8 bytes including the `...[truncated]` marker, never splitting a character. In any `<scheme>://` URL
     inside a string the userinfo is dropped, and so is everything from a `?` or `#` to the end of that line.
-  - Exceptions (automatic in `withLogging`/`upstream`, or an `Error` in fields) log as `{type, stack}` only: the name
-    if it is a plain identifier (else `Error`) and the `at ...` frame lines with URLs stripped as above.
-    `Error.message`, and the stack's message line, are never logged: they can hold addresses, emails and secrets.
+  - Exceptions (automatic in `withLogging`/`upstream`, or an `Error` in fields) log as `{type}` only: the name if it
+    is class-like and ends in `Error`/`Exception` (else `Error`). `Error.message` and `Error.stack` are never logged: they can hold addresses,
+    emails and secrets, and a cached stack keeps an old message that no text filter can reliably separate from frames.
     `event`, `service`, `request_id` must match `[A-Za-z0-9_.:-]{1,128}` (else `invalid.event` / omitted); `upstream`
     is the credential-free hostname of `host` only.
   - Redaction is by key name only. Free text, request/response bodies and relative URLs passed in other fields (or in

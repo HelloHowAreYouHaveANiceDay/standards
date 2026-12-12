@@ -1,10 +1,10 @@
 // Vendored by HelloHowAreYouHaveANiceDay/standards (profile logging); do not edit -- re-run sync.
 // Zero-dep Worker logger: one JSON object per line (severity, message, event, service, request_id, cause, ...fields).
 // Redacts by key name, caps strings at 2048 UTF-8 bytes, drops URL userinfo/query/fragment; an exception logs as
-// { type, stack } (sanitized name, frame lines only), never its message. Never throws. Types: log.d.ts.
+// { type } (sanitized name only), never its message or stack. Never throws. Types: log.d.ts.
 const KEYS = new Set(['authorization', 'cookie', 'password', 'apikey', 'api_key', 'email', 'phone', 'address']);
 const CAUSES = new Set(['upstream_timeout', 'upstream_error', 'auth_expired', 'quota', 'bad_input', 'bug']);
-const MAX = 2048, CUT = '...[truncated]', enc = new TextEncoder(), ID = /^[\w.:-]{1,128}$/, TYPE = /^[A-Za-z_$][\w$]{0,63}$/;
+const MAX = 2048, CUT = '...[truncated]', enc = new TextEncoder(), ID = /^[\w.:-]{1,128}$/, TYPE = /^[A-Z][A-Za-z0-9]{0,58}(Error|Exception)$/;
 // Exact names (any case) or a name ending in token / _token / secret.
 export const redacts = (k) => KEYS.has(String(k).toLowerCase()) || /(token|secret)$/i.test(String(k));
 
@@ -18,9 +18,8 @@ function str(s) {
 // Core strings: a fixed charset and length, else the default (never the raw input).
 const safe = (v, d) => { try { const s = v == null ? '' : String(v); return ID.test(s) ? s : d; } catch { return d; } }; // coerce once
 const typeOf = (e) => { try { const n = e && e.name; return typeof n === 'string' && TYPE.test(n) ? n : 'Error'; } catch { return 'Error'; } };
-// Frames only: stack must start with exactly "<name>: <message>\n" (else no stack); kept lines must be V8 frame locations.
-const FRAME = /^\s+at (?:[^()\n]{1,200} \()?(?:[a-z][a-z0-9+.-]*:\/\/[^\s()]+|\/[^\s()]+|[A-Za-z]:\\[^\s()]+|node:[^\s()]+|native|<anonymous>)\)?$/i;
-const errOf = (e) => { let stack = ''; try { const s = e.stack, h = Error.prototype.toString.call(e); if (typeof s === 'string' && s.startsWith(h + '\n')) stack = str(s.slice(h.length + 1).split('\n').filter((x) => FRAME.test(x)).join('\n')); } catch { stack = ''; } return { type: typeOf(e), stack }; };
+// An exception logs its sanitized type only: message and stack text are mutable free text and can't be proven safe.
+const errOf = (e) => ({ type: typeOf(e) });
 const num = (f) => { try { return Number(f()); } catch { return NaN; } };
 
 function clean(v, d = 0) {

@@ -13,9 +13,9 @@ Platform-native sinks only (Workers Logs, Cloud Logging); `lint.mjs` rules L1-L4
 - `log.mjs` + `log.d.ts`: `logger`, `withLogging` (request id from `cf-ray`; `request.failed` with the path only on a
   throw or 5xx, then rethrow), `upstream` (`upstream.call` with status, `dur_ms`, `cause`), key-name redaction, 2 KB
   string cap; never throws.
-- Privacy decision (narrows the spec's `error {type, message, stack}`): exceptions log as `error: {type, stack}` only --
-  a sanitized Error name (default `Error`) and the stack's frame lines, never `Error.message` or the stack's message
-  line. Strings are capped at 2048 UTF-8 bytes including the marker; URLs in strings lose userinfo and everything from
+- Privacy decision (narrows the spec's `error {type, message, stack}`): exceptions log as `error: {type}` only -- a
+  sanitized Error name (default `Error`), never `Error.message` or `Error.stack` (a cached stack can hold an old message
+  that no text filter can reliably separate from frames). Strings are capped at 2048 UTF-8 bytes including the marker; URLs in strings lose userinfo and everything from
   a query or fragment to the end of the line; `event`, `service`, `request_id` use a fixed charset/length; `upstream` is
   a credential-free hostname. Key-name redaction does not make free text or body fields private.
 - Lint hardening: env-only Workers (`[env.<name>] main`) are checked for L1 and their entry points feed L2; parsers are

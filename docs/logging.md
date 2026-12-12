@@ -21,14 +21,15 @@ OpenTelemetry log data model (section 4). The platform stamps the time, so there
 ```
 
 `severity`, `message`, `event` and `service` are always present; `request_id` on request paths; `cause` on every
-WARNING and ERROR; `error` (`{type, stack}`) when there is an exception; `upstream`, `status`, `dur_ms` on
+WARNING and ERROR; `error` (`{type}`) when there is an exception; `upstream`, `status`, `dur_ms` on
 upstream calls. Any other key is free, but it carries shapes, not values: ids, counts, codes, enums.
 
-**Privacy decision: no exception messages.** The approved spec lists `error` as `{type, message, stack}`. logging@1.0.0
-deliberately narrows it to `{type, stack}` under the privacy rules: an `Error.message` (and the first line of
-`Error.stack`, which repeats it) is free text that routinely carries the address, email or token the code was handling,
-and key-name redaction cannot see inside it. So the shim logs only a sanitized `type` (the Error name when it is a plain
-identifier, else `Error`) and the stack's `at ...` frame lines, with URL userinfo, query and fragment stripped. Put the
+**Privacy decision: no exception messages or stacks.** The approved spec lists `error` as `{type, message, stack}`.
+logging@1.0.0 deliberately narrows it to `{type}` under the privacy rules: an `Error.message` is free text that routinely
+carries the address, email or token the code was handling, and key-name redaction cannot see inside it. `Error.stack`
+repeats the message, and once V8 has cached it a later message change (common when libraries add context) leaves the
+old text in the stack where no text filter can reliably tell it from frame lines. So the shim logs only a sanitized
+`type` (a class-like name ending in `Error` or `Exception`, else `Error`). Put the
 diagnosis in `event` and `cause`; if a specific safe detail is needed, log it as an explicit shaped field. Core strings
 (`event`, `service`, `request_id`) are held to `[A-Za-z0-9_.:-]{1,128}`, and `upstream` is a credential-free hostname.
 
@@ -106,7 +107,7 @@ Development); Cloudflare's own OTLP export needs no code when a backend is wante
 | `service` | resource `service.name` | `jsonPayload.service` (Functions also carry `resource.labels.function_name`) |
 | `request_id` | `TraceId` | `logging.googleapis.com/trace` / `trace` |
 | `cause` | attribute `error.type` | `jsonPayload.cause` |
-| `error.type`, `error.stack` (no message, by design) | `exception.type`, `exception.stacktrace` | `jsonPayload.error.*` |
+| `error.type` (no message or stack, by design) | `exception.type` | `jsonPayload.error.*` |
 | `upstream` | `server.address` | `jsonPayload.upstream` |
 | `status` | `http.response.status_code` | `jsonPayload.status` |
 | `dur_ms` | attribute (duration, ms) | `jsonPayload.dur_ms` |
@@ -146,7 +147,7 @@ pricing makes free Workers Logs unusable at our volume.
    (`trace="projects/<project>/traces/<id>"`).
 3. **Classify by `cause`.** `upstream_*`: check the dependency's status page and `upstream.call` latency; `auth_expired`:
    rotate the credential (for Stripe see `docs/stripe.md` section 7); `quota`: find the cap (AE blobs, D1 reads, Workers
-   Logs events); `bad_input`: usually no action; `bug`: open an issue with the `event`, `request_id` and stack.
+   Logs events); `bad_input`: usually no action; `bug`: open an issue with the `event`, `request_id` and `error.type`; reproduce locally for the stack.
 4. **If personal data or a secret reached the logs:** stop the leak first (fix the log call and deploy), then rotate
    any exposed secret, then note the window. Workers Logs ages out in 3 days and Cloud Logging in 30; deleting earlier
    needs the owner. Record it in the property's incident notes.
