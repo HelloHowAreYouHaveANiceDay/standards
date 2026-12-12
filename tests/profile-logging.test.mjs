@@ -353,7 +353,7 @@ test('finding 1: automatic exception logging (fetch, scheduled, upstream) never 
     assert.deepEqual(Object.keys(j.error), ['type', 'stack']);
     assert.equal(j.error.type, 'Error', 'an unsafe Error name falls back to Error');
   }
-  assert.equal(lines[0].j.error.stack, '    at handler (https://h.test/w.js\n    at run (file:///w.js:3:4)', 'frame lines only, URL userinfo/query/fragment stripped');
+  assert.equal(lines[0].j.error.stack, '    at run (file:///w.js:3:4)', 'frame lines only; a frame whose location is not a clean V8 location is dropped');
   assert.equal(lines[2].j.upstream, 'api.x.test', 'credential-free hostname only');
   const more = capture(() => {
     s.logger({ service: `svc ${EMAIL}`, request_id: `r ${STREET}` }).info(`ev ${EMAIL}`, 'm', {
@@ -368,6 +368,33 @@ test('finding 1: automatic exception logging (fetch, scheduled, upstream) never 
   assert.deepEqual([j.a, j.b, j.c, j.e.type], ['https://x/a', 'https://h.test/p', 'https://h.test/p\nnext line', 'TypeError']);
   const odd = await capture(async () => { await s.upstream(s.logger({ service: 'svc' }), `not a host ${STREET}`, async () => new Response('ok')); });
   assert.equal(odd[0].j.upstream, undefined);
+});
+
+test('finding 1 (re-review): a mutated message after the stack was cached, and values that change between reads, never leak', async () => {
+  const cached = () => {
+    const e = new Error(`lookup failed\n    at ${EMAIL} ${STREET} token=${TOKEN}`);
+    void e.stack;
+    e.message = 'reclassified';
+    return e;
+  };
+  const errs = [];
+  const lines = await capture(async () => {
+    for (const run of [
+      () => s.withLogging('svc', { async fetch() { const e = cached(); errs.push(e); throw e; } }).fetch(new Request('https://x/a'), {}, {}),
+      () => s.withLogging('svc', { async scheduled() { const e = cached(); errs.push(e); throw e; } }).scheduled({ cron: '0 * * * *' }, {}, {}),
+      () => s.upstream(s.logger({ service: 'svc' }), 'api.x.test', async () => { const e = cached(); errs.push(e); throw e; }),
+    ]) await assert.rejects(run(), (got) => got === errs[errs.length - 1]);
+    let n = 0;
+    const flip = { toString() { return ++n === 1 ? 'svc' : `${EMAIL} ${TOKEN}`; } };
+    s.logger({ service: flip, request_id: flip }).info(flip, 'm');
+    let reads = 0;
+    const odd = { get cause() { return ++reads === 1 ? 'bug' : `${EMAIL} ${TOKEN}`; } };
+    await assert.rejects(s.withLogging('svc', { async fetch() { throw odd; } }).fetch(new Request('https://x/b'), {}, {}), (got) => got === odd);
+  });
+  assert.equal(lines.length, 5);
+  for (const { x } of lines) assert.deepEqual(leaks(x), [], x);
+  for (const { j } of lines.slice(0, 3)) assert.equal(j.error.stack, '', 'a stack whose header no longer matches fails closed');
+  assert.equal(lines[4].j.cause, 'bug');
 });
 
 test('finding 2: env-only Workers (JSONC and TOML) are checked for L1 and their entry points for L2', () => {

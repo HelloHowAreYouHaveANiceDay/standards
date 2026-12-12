@@ -16,10 +16,11 @@ function str(s) {
   return t.slice(0, enc.encodeInto(t, new Uint8Array(MAX - CUT.length)).read) + CUT;
 }
 // Core strings: a fixed charset and length, else the default (never the raw input).
-const safe = (v, d) => { try { return v != null && ID.test(String(v)) ? String(v) : d; } catch { return d; } };
+const safe = (v, d) => { try { const s = v == null ? '' : String(v); return ID.test(s) ? s : d; } catch { return d; } }; // coerce once
 const typeOf = (e) => { try { const n = e && e.name; return typeof n === 'string' && TYPE.test(n) ? n : 'Error'; } catch { return 'Error'; } };
-const noHead = (e, s) => { const h = String(e); return s.startsWith(h) ? s.slice(h.length) : s; }; // "<name>: <message>", maybe multi-line
-const errOf = (e) => { let stack = ''; try { stack = str(noHead(e, typeof e.stack === 'string' ? e.stack : '').split('\n').filter((x) => /^\s+at\s/.test(x)).join('\n')); } catch { /* type only */ } return { type: typeOf(e), stack }; };
+// Frames only: stack must start with exactly "<name>: <message>\n" (else no stack); kept lines must be V8 frame locations.
+const FRAME = /^\s+at (?:[^()\n]{1,200} \()?(?:[a-z][a-z0-9+.-]*:\/\/[^\s()]+|\/[^\s()]+|[A-Za-z]:\\[^\s()]+|node:[^\s()]+|native|<anonymous>)\)?$/i;
+const errOf = (e) => { let stack = ''; try { const s = e.stack, h = Error.prototype.toString.call(e); if (typeof s === 'string' && s.startsWith(h + '\n')) stack = str(s.slice(h.length + 1).split('\n').filter((x) => FRAME.test(x)).join('\n')); } catch { stack = ''; } return { type: typeOf(e), stack }; };
 const num = (f) => { try { return Number(f()); } catch { return NaN; } };
 
 function clean(v, d = 0) {
@@ -50,7 +51,7 @@ export function logger(opts, extra = {}) {
   const child = (fields) => { try { return logger(base, { ...extra, ...fields }); } catch { return logger(base, extra); } };
   return { info: at('INFO'), warn: at('WARNING'), error: at('ERROR'), child };
 }
-const causeOf = (e) => { try { return CAUSES.has(e && e.cause) ? e.cause : 'bug'; } catch { return 'bug'; } };
+const causeOf = (e) => { try { const c = e && e.cause; return typeof c === 'string' && CAUSES.has(c) ? c : 'bug'; } catch { return 'bug'; } }; // read once
 const where = (req) => { try { return { method: safe(req.method), path: new URL(req.url).pathname }; } catch { return {}; } };
 const rayOf = (req) => { try { return req.headers.get('cf-ray') || undefined; } catch { return undefined; } };
 const cronOf = (c) => { try { return c && c.cron; } catch { return undefined; } };
