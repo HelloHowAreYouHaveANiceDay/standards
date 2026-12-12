@@ -31,7 +31,7 @@ const FIX_L1 = 'fix: [observability] enabled = true and head_sampling_rate = 1, 
 
 export function tracked(root) {
   const r = spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true });
-  if (r.status !== 0) throw new Error('git ls-files failed (is this a git checkout?)');
+  if (r.status !== 0) throw Object.assign(new Error('git ls-files failed (is this a git checkout?)'), { code: 'NOT_GIT' });
   return r.stdout.split('\0').filter(Boolean);
 }
 
@@ -45,14 +45,19 @@ function readText(abs) {
 }
 
 const lineOf = (text, idx) => text.slice(0, idx).split('\n').length;
+// Parsed config is prototype-free; prototype-named keys are refused, and settings are read as own properties only.
+const dict = () => Object.create(null);
+const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+const own = (o, k) => (o && typeof o === 'object' && Object.hasOwn(o, k) ? o[k] : undefined);
 // Parse errors carry a line and our own wording only (never the input text).
-const parseError = (line, what) => Object.assign(new Error(`line ${line}: ${what}`), { line, what });
+const parseError = (line, what) => Object.assign(new Error(`line ${line}: ${what}`), { line, what, parse: true });
 
 // ------------------------------------------------------------------ TOML (the subset wrangler files use)
 // Tables, arrays of tables, dotted keys, basic/literal/multi-line strings, numbers, booleans, dates (kept as text),
 // arrays and inline tables. Returns { data, lines } where lines maps a dotted key path to its 1-based line.
 export function parseToml(text) {
-  const data = {}, lines = {};
+  const data = dict(), lines = dict();
   let i = 0, line = 1, cur = data, prefix = [];
   const err = (what) => { throw parseError(line, what); };
   const ws = () => { while (text[i] === ' ' || text[i] === '\t') i++; };
@@ -63,7 +68,19 @@ export function parseToml(text) {
       if (text[i] === '\n') { line++; i++; } else if (text[i] === '\r') i++; else return;
     }
   };
-  const unesc = (s) => { try { return JSON.parse(`"${s.replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\\U([0-9a-fA-F]{8})/g, (m, h) => String.fromCodePoint(parseInt(h, 16)).split('').map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''))}"`); } catch { return s; } };
+  // Basic-string escapes per TOML; anything else (or a non-scalar code point) fails closed.
+  const ESC = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', '"': '"', '\\': '\\' };
+  const unesc = (s, multi) => s.replace(/\\(?:([btnfr"\\])|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|([ \t]*\r?\n[ \t\r\n]*)|)/g, (m, e, u, U, nl) => {
+    if (e) return ESC[e];
+    const h = u || U;
+    if (h) {
+      const cp = parseInt(h, 16);
+      if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) err('bad string escape');
+      return String.fromCodePoint(cp);
+    }
+    if (nl && multi) return '';
+    return err('bad string escape');
+  });
   const str = () => {
     const q = text[i];
     if (text.startsWith(q.repeat(3), i)) {
@@ -75,7 +92,7 @@ export function parseToml(text) {
       const s = text.slice(i, end);
       line += s.split('\n').length - 1;
       i = end + 3;
-      return q === '"' ? unesc(s) : s;
+      return q === '"' ? unesc(s, true) : s;
     }
     i++;
     let s = '';
@@ -85,7 +102,7 @@ export function parseToml(text) {
     }
     if (text[i] !== q) err('unterminated string');
     i++;
-    return q === '"' ? unesc(s) : s;
+    return q === '"' ? unesc(s, false) : s;
   };
   const key = () => {
     const parts = [];
@@ -98,6 +115,7 @@ export function parseToml(text) {
         parts.push(m[0]);
         i += m[0].length;
       }
+      if (RESERVED.has(parts[parts.length - 1])) err('reserved key name');
       ws();
       if (text[i] !== '.') return parts;
       i++;
@@ -106,7 +124,7 @@ export function parseToml(text) {
   const setPath = (obj, parts, v) => {
     let o = obj;
     for (const p of parts.slice(0, -1)) {
-      if (o[p] === undefined) o[p] = {};
+      if (!Object.hasOwn(o, p)) o[p] = dict();
       o = Array.isArray(o[p]) ? o[p][o[p].length - 1] : o[p];
       if (!o || typeof o !== 'object') err('key redefined');
     }
@@ -131,7 +149,7 @@ export function parseToml(text) {
     }
     if (c === '{') {
       i++;
-      const obj = {};
+      const obj = dict();
       ws();
       if (text[i] === '}') { i++; return obj; }
       for (;;) {
@@ -151,8 +169,9 @@ export function parseToml(text) {
     const tok = m[0];
     if (tok === 'true') return true;
     if (tok === 'false') return false;
-    if (/^[+-]?(0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+)$/.test(tok)) return Number(tok.replace(/_/g, '').replace(/^\+/, ''));
-    if (/^[+-]?\d[\d_]*(\.\d[\d_]*)?([eE][+-]?\d[\d_]*)?$/.test(tok)) return Number(tok.replace(/_/g, ''));
+    // TOML numbers only: no leading zeros, underscores between digits, unsigned hex/octal/binary.
+    if (/^(0x[0-9a-fA-F](_?[0-9a-fA-F])*|0o[0-7](_?[0-7])*|0b[01](_?[01])*)$/.test(tok)) return Number(tok.replace(/_/g, ''));
+    if (/^[+-]?(0|[1-9](_?\d)*)(\.\d(_?\d)*)?([eE][+-]?\d(_?\d)*)?$/.test(tok)) return Number(tok.replace(/_/g, ''));
     if (/^[+-]?(inf|nan)$/.test(tok)) return tok.endsWith('nan') ? NaN : tok.startsWith('-') ? -Infinity : Infinity;
     if (/^\d{4}-\d\d-\d\d|^\d\d:\d\d/.test(tok)) return tok;
     return err('expected a value');
@@ -171,14 +190,14 @@ export function parseToml(text) {
       k.forEach((p, n) => {
         const last = n === k.length - 1;
         if (last && isArr) {
-          if (o[p] === undefined) o[p] = [];
+          if (!Object.hasOwn(o, p)) o[p] = [];
           if (!Array.isArray(o[p])) err('table redefined as an array of tables');
-          o[p].push({});
+          o[p].push(dict());
           prefix.push(p, String(o[p].length - 1));
           o = o[p][o[p].length - 1];
           return;
         }
-        if (o[p] === undefined) o[p] = {};
+        if (!Object.hasOwn(o, p)) o[p] = dict();
         if (Array.isArray(o[p])) { prefix.push(p, String(o[p].length - 1)); o = o[p][o[p].length - 1]; return; }
         if (typeof o[p] !== 'object' || o[p] === null) err('key redefined as a table');
         prefix.push(p);
@@ -204,7 +223,7 @@ export function parseToml(text) {
 
 // ------------------------------------------------------------------ JSONC (comments, trailing commas)
 export function parseJsonc(text) {
-  const lines = {};
+  const lines = dict();
   let i = 0, line = 1;
   const err = (what) => { throw parseError(line, what); };
   const skip = () => {
@@ -231,12 +250,13 @@ export function parseJsonc(text) {
     const c = text[i];
     if (c === '{') {
       i++;
-      const o = {};
+      const o = dict();
       for (;;) {
         skip();
         if (text[i] === '}') { i++; return o; }
         if (text[i] !== '"') err('expected a quoted key');
         const k = str();
+        if (RESERVED.has(k)) err('reserved key name');
         const kp = p ? `${p}.${k}` : k;
         lines[kp] = line;
         skip();
@@ -318,18 +338,21 @@ export function argsAt(text, open) {
 }
 
 // ------------------------------------------------------------------ L1 helpers
-function checkObservability(obs, lines, at, pre, fail) {
+// `pre` (an env key path) is used only to locate the line; diagnostics are fixed wording and never name the env.
+function checkObservability(obs, at, pre, fail) {
   const where = (k) => at(`${pre}${k}`);
-  if (!obs || typeof obs !== 'object' || Array.isArray(obs)) {
-    fail(where('observability'), `Worker has no ${pre ? `${pre}observability` : '[observability]'} block, so every log line is dropped (${FIX_L1})`);
+  const who = pre ? 'an [env] override: ' : '';
+  if (!isObj(obs)) {
+    fail(where('observability'), pre ? `${who}observability is not a table, so every log line is dropped (${FIX_L1})` : `Worker has no [observability] block, so every log line is dropped (${FIX_L1})`);
     return;
   }
-  if (obs.enabled !== true) fail(where('observability.enabled'), `${pre}observability.enabled is not true (${FIX_L1})`);
-  if (typeof obs.head_sampling_rate !== 'number' || !(obs.head_sampling_rate >= 0 && obs.head_sampling_rate <= 1)) {
-    fail(where('observability.head_sampling_rate'), `${pre}observability has no explicit numeric head_sampling_rate (fix: head_sampling_rate = 1, so lowering it is a visible diff)`);
+  if (own(obs, 'enabled') !== true) fail(where('observability.enabled'), `${who}observability.enabled is not true (${FIX_L1})`);
+  const rate = own(obs, 'head_sampling_rate');
+  if (typeof rate !== 'number' || !(rate >= 0 && rate <= 1)) {
+    fail(where('observability.head_sampling_rate'), `${who}observability has no explicit numeric head_sampling_rate (fix: head_sampling_rate = 1, so lowering it is a visible diff)`);
   }
-  if (!obs.logs || obs.logs.invocation_logs !== false) {
-    fail(where('observability.logs.invocation_logs'), `${pre}observability.logs.invocation_logs is not false; Cloudflare's per-request record holds the full URL, query string included (fix: [observability.logs] invocation_logs = false)`);
+  if (own(own(obs, 'logs'), 'invocation_logs') !== false) {
+    fail(where('observability.logs.invocation_logs'), `${who}observability.logs.invocation_logs is not false; Cloudflare's per-request record holds the full URL, query string included (fix: [observability.logs] invocation_logs = false)`);
   }
 }
 
@@ -359,21 +382,32 @@ export function lint(root) {
     if (t === null) { fail('L1', f, 'cannot be read'); continue; }
     let parsed;
     try { parsed = f.endsWith('.toml') ? parseToml(t) : parseJsonc(t); } catch (e) {
-      fail('L1', `${f}:${e.line || 1}`, `does not parse (${e.what || 'unreadable'}), so the observability settings cannot be checked`);
+      const pe = e && e.parse === true; // anything else (e.g. too deeply nested) gets a fixed category
+      fail('L1', `${f}:${pe ? e.line : 1}`, `does not parse (${pe ? e.what : 'unreadable'}), so the observability settings cannot be checked`);
       continue;
     }
     const { data, lines } = parsed;
-    if (!data || typeof data !== 'object' || data.main === undefined) continue; // asset-only Worker: exempt
+    // Every effective Worker config: the top level when it has `main`, and each [env.<name>] whose own or inherited
+    // `main` is set (its own observability block, else the inherited top-level one). No `main` anywhere: asset-only.
+    const envs = isObj(own(data, 'env')) ? Object.keys(data.env).map((n) => [n, data.env[n]]).filter(([, e]) => isObj(e)) : [];
+    const topMain = own(data, 'main');
+    const mains = [topMain, ...envs.map(([, e]) => own(e, 'main'))].filter((m) => m !== undefined);
+    if (!mains.length) continue; // asset-only wrangler file: exempt
+    const firstMain = lines.main || envs.map(([n]) => lines[`env.${n}.main`]).find(Boolean) || 1;
     const at = (k) => {
       for (let p = k.split('.'); p.length; p.pop()) if (lines[p.join('.')]) return `${f}:${lines[p.join('.')]}`;
-      return `${f}:${lines.main || 1}`;
+      return `${f}:${firstMain}`;
     };
-    checkObservability(data.observability, lines, at, '', (w, what) => fail('L1', w, what));
-    for (const [n, env] of Object.entries(data.env && typeof data.env === 'object' ? data.env : {})) {
-      if (env && typeof env === 'object' && env.observability !== undefined) checkObservability(env.observability, lines, at, `env.${n}.`, (w, what) => fail('L1', w, what));
+    const L1 = (w, what) => fail('L1', w, what);
+    let topChecked = false;
+    const checkTop = () => { if (!topChecked) checkObservability(own(data, 'observability'), at, '', L1); topChecked = true; };
+    if (topMain !== undefined) checkTop();
+    for (const [n, env] of envs) {
+      if (own(env, 'main') === undefined && topMain === undefined) continue; // asset-only env
+      if (own(env, 'observability') !== undefined) checkObservability(own(env, 'observability'), at, `env.${n}.`, L1);
+      else checkTop();
     }
-    const mains = [data.main, ...Object.values(data.env || {}).map((e) => e && e.main)].filter((m) => typeof m === 'string');
-    for (const m of mains) entries.push(path.posix.normalize(path.posix.join(path.posix.dirname(f), m.replace(/\\/g, '/'))));
+    for (const m of mains.filter((x) => typeof x === 'string')) entries.push(path.posix.normalize(path.posix.join(path.posix.dirname(f), m.replace(/\\/g, '/'))));
   }
   // Worker server code: every tracked source file reachable from a `main` through relative imports.
   const stack = [...entries];
@@ -431,7 +465,8 @@ export function lint(root) {
 export function main(root = process.cwd()) {
   let res;
   try { res = lint(root); } catch (e) {
-    console.log(`standards: FAIL [logging/lint] ${e.message}`);
+    // A fixed category only: an exception message could carry input text.
+    console.log(`standards: FAIL [logging/lint] lint could not run (${e && e.code === 'NOT_GIT' ? 'not a git checkout' : 'internal error'})`);
     return 1;
   }
   const { fails, warns } = res;

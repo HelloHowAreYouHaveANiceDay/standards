@@ -90,7 +90,7 @@ test('L1 (TOML): dotted keys and inline tables count; env overrides are checked 
   const keys = 'main = "src/index.ts"\nobservability.enabled = true\nobservability.head_sampling_rate = 1\nobservability.logs.invocation_logs = false\n';
   assert.deepEqual(run({ 'wrangler.toml': keys }).fails, []);
   const env = `${TOML}\n[env.prod.observability]\nenabled = true\nhead_sampling_rate = 1\n\n[env.prod.observability.logs]\ninvocation_logs = true\n`;
-  assert.ok(has(run({ 'wrangler.toml': env }).fails, /L1\] wrangler\.toml:17: env\.prod\.observability\.logs\.invocation_logs is not false/));
+  assert.ok(has(run({ 'wrangler.toml': env }).fails, /L1\] wrangler\.toml:17: an \[env\] override: observability\.logs\.invocation_logs is not false/));
   assert.deepEqual(run({ 'wrangler.toml': `${TOML}\n[env.prod]\nroute = "x.com/*"\n` }).fails, [], 'an env without its own block inherits the top level');
 });
 
@@ -160,16 +160,19 @@ test('lint output never contains a matched value, across every rule (fake secret
   assert.ok(!c.out.includes(FAKE) && !/51FAKE/.test(c.out), c.out);
 });
 
+const plain = (x) => JSON.parse(JSON.stringify(x));
 test('parsers: TOML subset and JSONC with line numbers; parse errors carry a line, never the input', () => {
   const t = l.parseToml('# c\na = "x # not a comment"\nb.c = 1_000\n"q k" = \'lit\'\nd = [\n  1,\n  2, # c\n]\n\n[t]\ne = { f = true }\n[[r]]\ng = 1979-05-27\n[[r]]\ng = """\nmulti\n"""\n');
-  assert.deepEqual(t.data, { a: 'x # not a comment', b: { c: 1000 }, 'q k': 'lit', d: [1, 2], t: { e: { f: true } }, r: [{ g: '1979-05-27' }, { g: 'multi\n' }] });
+  assert.deepEqual(plain(t.data), { a: 'x # not a comment', b: { c: 1000 }, 'q k': 'lit', d: [1, 2], t: { e: { f: true } }, r: [{ g: '1979-05-27' }, { g: 'multi\n' }] });
   assert.equal(t.lines['b.c'], 3);
   assert.equal(t.lines['t.e'], 11);
   assert.equal(t.lines['r.1.g'], 15);
   assert.throws(() => l.parseToml('a = 1\na = 2\n'), (e) => e.line === 2 && /duplicate key/.test(e.what));
   assert.throws(() => l.parseToml('a = "sk_live_SECRET'), (e) => !/SECRET/.test(e.message));
   const j = l.parseJsonc('{\n  "a": { "b": [1, 2,], },\n  // x\n  "c": "//not a comment",\n}\n');
-  assert.deepEqual(j.data, { a: { b: [1, 2] }, c: '//not a comment' });
+  assert.deepEqual(plain(j.data), { a: { b: [1, 2] }, c: '//not a comment' });
+  assert.equal(Object.getPrototypeOf(t.data), null, 'parsed tables are prototype-free');
+  assert.equal(Object.getPrototypeOf(j.data.a), null);
   assert.equal(j.lines['a.b'], 2);
   assert.equal(j.lines.c, 4);
   assert.throws(() => l.parseJsonc('{\n "a": sk_live_SECRET\n}'), (e) => e.line === 2 && !/SECRET/.test(e.message));
@@ -205,7 +208,8 @@ test('shim: one JSON line with the core keys; INFO to console.log, WARNING/ERROR
   assert.equal(lines[1].j.service, 'svc', 'fields cannot overwrite the core keys');
   assert.equal(lines[1].j.tool, 'flood');
   assert.equal(lines[2].j.error.type, 'TypeError');
-  assert.equal(lines[2].j.error.message, 'nope');
+  assert.equal(lines[2].j.error.message, undefined, 'an exception never logs its message');
+  assert.equal(typeof lines[2].j.error.stack, 'string');
   assert.ok(!lines.some((x) => x.x.includes('\n')), 'one line each');
 });
 
@@ -220,8 +224,8 @@ test('shim: redaction of each listed key and suffix (any depth, any case); 2 KB 
   assert.equal(line.j.nested.deeper.password, '[redacted]');
   assert.equal(line.j.list[0].email, '[redacted]');
   assert.ok(!/value-of-|p@ss|a@b\.co/.test(line.x));
-  assert.ok(line.j.long.length <= 2048 + 20 && line.j.long.startsWith('x'.repeat(2048)) && line.j.long.endsWith('[truncated]'));
-  assert.equal(line.j.url, 'see https://x.test/a ok');
+  assert.ok(Buffer.byteLength(line.j.long) <= 2048 && line.j.long.startsWith('x'.repeat(2000)) && line.j.long.endsWith('[truncated]'));
+  assert.equal(line.j.url, 'see https://x.test/a', 'the query and fragment are dropped to the end of the line');
 });
 
 test('shim: withLogging logs request.failed on a 5xx with the path only (no ? and no address=), request_id from cf-ray', async () => {
@@ -255,7 +259,8 @@ test('shim: withLogging logs a throw (path only, cause from the error) and rethr
   assert.equal(lines[0].j.event, 'request.failed');
   assert.equal(lines[0].j.path, '/a');
   assert.equal(lines[0].j.cause, 'upstream_timeout');
-  assert.equal(lines[0].j.error.message, 'boom');
+  assert.deepEqual(Object.keys(lines[0].j.error), ['type', 'stack'], 'type and frames only, never the message');
+  assert.ok(!lines[0].x.includes('boom'), lines[0].x);
   assert.ok(!lines[0].x.includes('?') && !lines[0].x.includes('address='), lines[0].x);
   const sched = s.withLogging('svc', { async scheduled() { throw new Error('cron broke'); } });
   const sl = await capture(async () => { await assert.rejects(sched.scheduled({ cron: '0 * * * *' }, {}, {}), /cron broke/); });
@@ -324,3 +329,144 @@ test('log.mjs stays under 100 lines with zero imports; d.ts, RULES.md and check.
   assert.match(rules, /standards: log-ok -- <reason>/);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(SL, 'check.json'), 'utf8')).commands.map((c) => c.run), [['node', '.standards/logging/lint.mjs']]);
 });
+
+// ---- review regressions (#91): one focused test per finding ----
+const EMAIL = 'person@example.test', STREET = '12 Main St', TOKEN = 'FAKE_SECRET_7f3a', ENV_SENTINEL = 'PRIVATE_ENV_VALUE';
+const leaks = (x) => [EMAIL, 'example.test', STREET, 'Main St', TOKEN, 'pw@'].filter((v) => x.includes(v));
+
+test('finding 1: automatic exception logging (fetch, scheduled, upstream) never emits the message; core strings, URLs and the upstream host are sanitized', async () => {
+  const mk = () => {
+    const e = new Error(`lookup ${EMAIL} at ${STREET}; token=${TOKEN}\n    at ${STREET} (${EMAIL})`);
+    e.name = `Bad Name ${EMAIL}`;
+    e.stack = `${String(e)}\n    at handler (https://u:pw@h.test/w.js?token=${TOKEN}#${STREET}:1:2)\n    at run (file:///w.js:3:4)`;
+    return e;
+  };
+  const lines = await capture(async () => {
+    await assert.rejects(s.withLogging('svc', { async fetch() { throw mk(); } }).fetch(new Request(`https://x/a?address=1 ${STREET}`), {}, {}));
+    await assert.rejects(s.withLogging('svc', { async scheduled() { throw mk(); } }).scheduled({ cron: '0 * * * *' }, {}, {}));
+    await assert.rejects(s.upstream(s.logger({ service: 'svc' }), `https://user:${TOKEN}@api.x.test/p?q=${EMAIL}`, async () => { throw mk(); }));
+    await assert.rejects(s.withLogging('svc', { async fetch() { throw `${EMAIL} ${STREET}`; } }).fetch(new Request('https://x/b'), {}, {}));
+  });
+  assert.equal(lines.length, 4);
+  for (const { j, x } of lines) {
+    assert.deepEqual(leaks(x), [], x);
+    assert.deepEqual(Object.keys(j.error), ['type', 'stack']);
+    assert.equal(j.error.type, 'Error', 'an unsafe Error name falls back to Error');
+  }
+  assert.equal(lines[0].j.error.stack, '    at handler (https://h.test/w.js\n    at run (file:///w.js:3:4)', 'frame lines only, URL userinfo/query/fragment stripped');
+  assert.equal(lines[2].j.upstream, 'api.x.test', 'credential-free hostname only');
+  const more = capture(() => {
+    s.logger({ service: `svc ${EMAIL}`, request_id: `r ${STREET}` }).info(`ev ${EMAIL}`, 'm', {
+      a: `https://x/a?address=1 ${STREET}#FRAGMENT`, b: `https://user:${TOKEN}@h.test/p`, c: 'https://h.test/p#frag with space\nnext line', e: Object.assign(new TypeError(EMAIL), { name: 'TypeError' }),
+    });
+  });
+  const { j, x } = more[0];
+  assert.deepEqual(leaks(x), [], x);
+  assert.equal(j.event, 'invalid.event');
+  assert.equal(j.service, undefined);
+  assert.equal(j.request_id, undefined);
+  assert.deepEqual([j.a, j.b, j.c, j.e.type], ['https://x/a', 'https://h.test/p', 'https://h.test/p\nnext line', 'TypeError']);
+  const odd = await capture(async () => { await s.upstream(s.logger({ service: 'svc' }), `not a host ${STREET}`, async () => new Response('ok')); });
+  assert.equal(odd[0].j.upstream, undefined);
+});
+
+test('finding 2: env-only Workers (JSONC and TOML) are checked for L1 and their entry points for L2', () => {
+  const jsonc = '{"env":{"prod":{"main":"src/index.js","observability":{"enabled":false,"logs":{"invocation_logs":true}}}}}\n';
+  const r = run({ 'wrangler.toml': null, 'src/index.ts': null, 'src/lookup.ts': null, 'wrangler.jsonc': jsonc, 'src/index.js': "console.error('x');\n" });
+  assert.equal(r.workers, 1);
+  assert.deepEqual(r.server, ['src/index.js']);
+  for (const what of ['observability\\.enabled is not true', 'observability has no explicit numeric head_sampling_rate', 'observability\\.logs\\.invocation_logs is not false']) {
+    assert.ok(has(r.fails, new RegExp(`L1\\] wrangler\\.jsonc:1: an \\[env\\] override: ${what}`)), r.fails.join('\n'));
+  }
+  assert.ok(has(r.warns, /L2\] src\/index\.js:1: bare console\.error/), r.warns.join('\n'));
+  const tomlNone = run({ 'wrangler.toml': 'name = "w"\n\n[env.prod]\nmain = "src/index.ts"\n' });
+  assert.ok(has(tomlNone.fails, /L1\] wrangler\.toml:4: Worker has no \[observability\] block/), tomlNone.fails.join('\n'));
+  const tomlUnsafe = run({ 'wrangler.toml': 'name = "w"\n[env.prod]\nmain = "src/index.ts"\n[env.prod.observability]\nenabled = true\nhead_sampling_rate = 1\n[env.prod.observability.logs]\ninvocation_logs = true\n' });
+  assert.ok(has(tomlUnsafe.fails, /L1\] wrangler\.toml:8: an \[env\] override: observability\.logs\.invocation_logs is not false/), tomlUnsafe.fails.join('\n'));
+  const inherits = 'name = "w"\n[observability]\nenabled = true\nhead_sampling_rate = 1\n[observability.logs]\ninvocation_logs = false\n[env.prod]\nmain = "src/index.ts"\n';
+  const ok = run({ 'wrangler.toml': inherits });
+  assert.deepEqual(ok.fails, [], 'an env Worker inherits a safe top-level block');
+  assert.ok(ok.server.includes('src/lookup.ts'), 'env entry points feed L2 reachability');
+  assert.deepEqual(run({ 'wrangler.toml': 'name = "w"\n[env.prod]\nroute = "x.com/*"\n' }).fails, [], 'no main anywhere: still asset-only');
+});
+
+test('finding 3: prototype-named keys are refused, never mutate prototypes and never satisfy L1 by inheritance (also across files)', () => {
+  const evil = '__proto__.observability = { enabled = true, head_sampling_rate = 1, logs = { invocation_logs = false } }\n';
+  for (const t of [evil, '[__proto__]\nx = 1\n', '"__proto__" = 1\n', 'constructor.prototype.x = 1\n', 'a = { __proto__ = 1 }\n']) {
+    assert.throws(() => l.parseToml(t), (e) => /reserved key name/.test(e.what), t);
+  }
+  assert.throws(() => l.parseJsonc('{"main":"x","__proto__":{"observability":{}}}'), (e) => /reserved key name/.test(e.what));
+  assert.equal({}.observability, undefined, 'Object.prototype untouched');
+  const cross = run({ 'a/wrangler.toml': evil, 'wrangler.toml': 'main = "src/index.ts"\n' });
+  assert.ok(has(cross.fails, /L1\] a\/wrangler\.toml:1: does not parse/), cross.fails.join('\n'));
+  assert.ok(has(cross.fails, /L1\] wrangler\.toml:1: Worker has no \[observability\] block/), cross.fails.join('\n'));
+  const json = run({ 'wrangler.toml': null, 'wrangler.jsonc': '{\n  "main": "src/index.ts",\n  "__proto__": { "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "invocation_logs": false } } }\n}\n' });
+  assert.ok(has(json.fails, /L1\] wrangler\.jsonc:3: does not parse/), json.fails.join('\n'));
+  Object.defineProperty(Object.prototype, 'observability', { value: { enabled: true, head_sampling_rate: 1, logs: { invocation_logs: false } }, configurable: true });
+  try {
+    assert.ok(has(run({ 'wrangler.toml': 'main = "src/index.ts"\n' }).fails, /no \[observability\] block/), 'an inherited block does not count');
+  } finally { delete Object.prototype.observability; }
+});
+
+test('finding 4: CLI output is fixed wording plus file:line -- no env name, fake value or malformed input, and a fixed category on a crash', () => {
+  const r = repo({
+    'wrangler.toml': TOML.replace('[observability]', `[env.${ENV_SENTINEL}.observability]\nenabled = false\nhead_sampling_rate = 1\n[env.${ENV_SENTINEL}.observability.logs]\ninvocation_logs = false\n\n[observability]`),
+    'b/wrangler.toml': `main = "x.js"\nkey = "${TOKEN}\n`,
+    'c/wrangler.jsonc': `{\n  "main": "x.js",\n  "${ENV_SENTINEL}": ${TOKEN}\n}\n`,
+  });
+  const c = node([LINT, r]);
+  assert.equal(c.code, 1, c.out);
+  assert.match(c.out, /FAIL \[logging\/L1\] wrangler\.toml:6: an \[env\] override: observability\.enabled is not true/);
+  assert.match(c.out, /b\/wrangler\.toml:2: does not parse/);
+  assert.match(c.out, /c\/wrangler\.jsonc:3: does not parse/);
+  assert.ok(!c.out.includes(ENV_SENTINEL) && !c.out.includes(TOKEN), c.out);
+  const crash = node([LINT, path.join(tmpdir('logging-nogit-'), ENV_SENTINEL)]);
+  assert.equal(crash.code, 1);
+  assert.equal(crash.out.trim(), 'standards: FAIL [logging/lint] lint could not run (not a git checkout)');
+});
+
+test('finding 5: whatever the app throws is rethrown by strict identity (throwing name/cause/stack getters, a trap-throwing Proxy)', async () => {
+  const getters = { get name() { throw new Error('classification failed'); }, get cause() { throw new Error('cause failed'); }, get stack() { throw new Error('stack failed'); } };
+  const traps = ['get', 'has', 'ownKeys', 'getPrototypeOf', 'getOwnPropertyDescriptor'];
+  const proxy = new Proxy({}, Object.fromEntries(traps.map((t) => [t, () => { throw new Error(`trap ${t}`); }])));
+  // Boxed: resolving a promise with the Proxy itself would probe its `then` and trip the trap.
+  const caught = async (p) => { try { await p; } catch (e) { return { e }; } return {}; };
+  const log = s.logger({ service: 'svc' });
+  const lines = await capture(async () => {
+    for (const v of [getters, proxy]) {
+      assert.ok((await caught(s.upstream(log, 'api.x.test', async () => { throw v; }))).e === v, 'upstream');
+      assert.ok((await caught(s.upstream(log, 'api.x.test', () => { throw v; }))).e === v, 'upstream (sync throw)');
+      assert.ok((await caught(s.withLogging('svc', { async fetch() { throw v; } }).fetch(new Request('https://x/a'), {}, {}))).e === v, 'fetch');
+      assert.ok((await caught(s.withLogging('svc', { async scheduled() { throw v; } }).scheduled({}, {}, {}))).e === v, 'scheduled');
+    }
+  });
+  assert.equal(lines.length, 8, 'each failure still logs');
+  for (const { j } of lines) assert.deepEqual([j.error.type, j.error.stack], ['Error', '']);
+  assert.deepEqual(lines.filter((x) => x.j.event === 'upstream.call').map((x) => x.j.cause), Array(4).fill('upstream_error'));
+});
+
+test('finding 6: strings are capped at 2048 UTF-8 bytes including the marker, never splitting a code point', () => {
+  const inputs = { ascii: 'x'.repeat(5000), accented: 'é'.repeat(3000), emoji: '😀'.repeat(1000), odd: `a${'😀'.repeat(1000)}`, mixed: 'aé€😀'.repeat(400) };
+  const [line] = capture(() => s.logger({ service: 'svc' }).info('cap.test', 'é'.repeat(3000), inputs));
+  for (const k of [...Object.keys(inputs), 'message']) {
+    const v = line.j[k], n = Buffer.byteLength(v, 'utf8');
+    assert.ok(n <= 2048 && n > 2040, `${k}: ${n} bytes`);
+    assert.ok(v.endsWith('...[truncated]') && v.isWellFormed() && !v.includes('\uFFFD'), k);
+  }
+  const [short] = capture(() => s.logger({ service: 'svc' }).info('cap.test', 'm', { v: 'é'.repeat(1024) }));
+  assert.equal(short.j.v, 'é'.repeat(1024), 'exactly 2048 bytes is kept whole');
+});
+
+test('finding 7: the TOML subset fails closed on invalid numbers and escapes', () => {
+  for (const v of ['01', '+01', '00.5', '1__0', '_1', '1_', '1.', '.5', '1e', '+0x1F', '0x', '0b2', '1.0.0']) {
+    assert.throws(() => l.parseToml(`a = ${v}\n`), (e) => e.parse === true && e.line === 1, v);
+  }
+  for (const v of ['"\\q"', '"\\u12"', '"\\uD800"', '"\\U00110000"', '"a\\\nb"', '"""\\x"""']) {
+    assert.throws(() => l.parseToml(`a = ${v}\n`), (e) => e.what === 'bad string escape', v);
+  }
+  const ok = l.parseToml('a = 0\nb = -0\nc = 0.5\nd = 1e3\ne = 0x1F\nf = 1_000\ng = "\\u00e9\\t\\U0001F600"\nh = """x \\\n   y"""\n');
+  assert.deepEqual(plain(ok.data), { a: 0, b: 0, c: 0.5, d: 1000, e: 31, f: 1000, g: 'é\t😀', h: 'x y' });
+  const lint01 = run({ 'wrangler.toml': TOML.replace('head_sampling_rate = 1', 'head_sampling_rate = 01') });
+  assert.ok(has(lint01.fails, /L1\] wrangler\.toml:7: does not parse/), lint01.fails.join('\n'));
+});
+

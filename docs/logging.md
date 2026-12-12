@@ -21,8 +21,16 @@ OpenTelemetry log data model (section 4). The platform stamps the time, so there
 ```
 
 `severity`, `message`, `event` and `service` are always present; `request_id` on request paths; `cause` on every
-WARNING and ERROR; `error` (`{type, message, stack}`) when there is an exception; `upstream`, `status`, `dur_ms` on
+WARNING and ERROR; `error` (`{type, stack}`) when there is an exception; `upstream`, `status`, `dur_ms` on
 upstream calls. Any other key is free, but it carries shapes, not values: ids, counts, codes, enums.
+
+**Privacy decision: no exception messages.** The approved spec lists `error` as `{type, message, stack}`. logging@1.0.0
+deliberately narrows it to `{type, stack}` under the privacy rules: an `Error.message` (and the first line of
+`Error.stack`, which repeats it) is free text that routinely carries the address, email or token the code was handling,
+and key-name redaction cannot see inside it. So the shim logs only a sanitized `type` (the Error name when it is a plain
+identifier, else `Error`) and the stack's `at ...` frame lines, with URL userinfo, query and fragment stripped. Put the
+diagnosis in `event` and `cause`; if a specific safe detail is needed, log it as an explicit shaped field. Core strings
+(`event`, `service`, `request_id`) are held to `[A-Za-z0-9_.:-]{1,128}`, and `upstream` is a credential-free hostname.
 
 ## 2. Review rubric
 
@@ -51,8 +59,10 @@ No interpolation; data goes in fields.
 
 **What never to log.** Secrets and key material (tokens, cookies, `Authorization` headers, passwords, API keys; the
 Stripe `rk_` prefix is allowed with a `standards: log-ok -- <reason>` marker), street addresses, emails, phone numbers,
-request or response bodies, query strings, free text a visitor typed. The shim redacts secret- and person-named keys and
-strips query strings from URLs as a backstop; the code is the control. Pseudonymous ids needed for incident work
+request or response bodies, query strings, free text a visitor typed. The shim redacts secret- and person-named keys,
+strips URL userinfo/query/fragment and never logs exception messages, as a backstop; the code is the control.
+Redaction is by key name only: free text, bodies and relative URLs passed under any other key (or in `message`) are
+**not** made private by it. Pseudonymous ids needed for incident work
 (owner uids, visit ids) may stay; a new identifier class needs an owner decision.
 
 **Swallowed errors.** A `catch` either rethrows, returns an explicit error response, or logs with a `cause`. A catch
@@ -96,7 +106,7 @@ Development); Cloudflare's own OTLP export needs no code when a backend is wante
 | `service` | resource `service.name` | `jsonPayload.service` (Functions also carry `resource.labels.function_name`) |
 | `request_id` | `TraceId` | `logging.googleapis.com/trace` / `trace` |
 | `cause` | attribute `error.type` | `jsonPayload.cause` |
-| `error.type`, `error.message`, `error.stack` | `exception.type`, `exception.message`, `exception.stacktrace` | `jsonPayload.error.*` |
+| `error.type`, `error.stack` (no message, by design) | `exception.type`, `exception.stacktrace` | `jsonPayload.error.*` |
 | `upstream` | `server.address` | `jsonPayload.upstream` |
 | `status` | `http.response.status_code` | `jsonPayload.status` |
 | `dur_ms` | attribute (duration, ms) | `jsonPayload.dur_ms` |
