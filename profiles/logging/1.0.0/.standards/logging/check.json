@@ -1,0 +1,14 @@
+{
+  "profile": "logging",
+  "version": "1.0.0",
+  "commands": [
+    {
+      "id": "logging-lint",
+      "tool": "lint",
+      "run": [
+        "node",
+        ".standards/logging/lint.mjs"
+      ]
+    }
+  ]
+}
