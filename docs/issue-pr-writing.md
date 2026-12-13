@@ -3,12 +3,12 @@
 The standard is [the local writing guide](../src/profiles/sdlc-docs/.standards/sdlc-docs/writing.md), shipped by `sdlc-docs` so workers need neither a kit checkout nor network access to read it. [Worked examples](../src/profiles/sdlc-docs/.standards/sdlc-docs/writing-examples.md) are separate and loaded only when useful.
 
 Reusable starting points:
-- [Task/bug issue](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/ISSUE_TEMPLATE/task.md)
+- [Task/bug issue](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/ISSUE_TEMPLATE/task.md): factory-ready sections Why, Owned paths, Acceptance, Verification, Constraints, Spec; sizing and prompt rules live in the guide's Issues section.
 - [PR](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/PULL_REQUEST_TEMPLATE.md)
 
 ## Delivery and adoption
 
-Publishing source templates is not adoption. Release a new immutable `sdlc-docs` version, upgrade the follower pin, then run `node .standards/sdlc-docs/docs.mjs --scaffold` in that follower. Scaffold refreshes only the managed AGENTS block and copies absent templates; it preserves existing repo templates and worker notes. Check the resulting diff, local guide and AGENTS pointer before merging the adoption PR. Changes under `.github/` follow the follower's code-owner policy.
+Publishing source templates is not adoption. Release a new immutable `sdlc-docs` version, upgrade the follower pin, then run `node .standards/sdlc-docs/docs.mjs --scaffold` in that follower. Scaffold refreshes only the managed AGENTS block and copies absent templates; it preserves existing repo templates and worker notes, so a follower that already has `.github/ISSUE_TEMPLATE/task.md` adopts the factory-ready form by editing it in its adoption PR. Check the resulting diff, local guide and AGENTS pointer before merging the adoption PR. Changes under `.github/` follow the follower's code-owner policy.
 
 Factory workers may not publish issues/PRs: the factory's floor and result schema take precedence. Workers supply rationale, deviations and actual verification in supported result fields. The factory/coordinator must carry these into the final PR; adding a GitHub template does not change an adapter that explicitly sets its own title/body.
 

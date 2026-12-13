@@ -25,7 +25,7 @@ const assertNavigation = (root, policyDir) => {
 };
 const assertTemplates = (root) => {
   const issue = read(path.join(root, '.github/ISSUE_TEMPLATE/task.md'));
-  for (const field of ['## Owned paths', '## Acceptance', 'Spec:']) assert.ok(issue.includes(field), field);
+  for (const field of ['## Why', '## Owned paths', '## Acceptance', '## Verification', '## Constraints', 'Spec:']) assert.ok(issue.includes(field), field);
   assert.ok(read(path.join(root, '.github/PULL_REQUEST_TEMPLATE.md')).includes('## Verification'));
 };
 
@@ -58,7 +58,7 @@ test('refresh preserves existing templates and repo notes, and is idempotent', (
 
 test('selected release delivers guides and templates through sync plus scaffold with valid locks', async () => {
   const root = tmpdir('writing-release-');
-  const manifest = { profiles: { base: '1.0.1', 'sdlc-docs': '1.2.3' } };
+  const manifest = { profiles: { base: '1.0.1', 'sdlc-docs': '1.3.0' } };
   apply(root, await plan(root, manifest, kitSource(KIT_ROOT)), manifest);
   const localDir = path.join(root, '.standards/sdlc-docs');
   const local = await import(pathToFileURL(path.join(localDir, 'docs.mjs')).href);
@@ -66,8 +66,8 @@ test('selected release delivers guides and templates through sync plus scaffold 
   assertNavigation(root, localDir);
   assertTemplates(root);
   const index = read(path.join(root, '.standards/CONTEXT.md'));
-  assert.ok(index.includes('sdlc-docs@1.2.3') && index.includes('sdlc-docs/RULES.md'));
-  const released = path.join(KIT_ROOT, 'profiles/sdlc-docs/1.2.3/.standards/sdlc-docs');
+  assert.ok(index.includes('sdlc-docs@1.3.0') && index.includes('sdlc-docs/RULES.md'));
+  const released = path.join(KIT_ROOT, 'profiles/sdlc-docs/1.3.0/.standards/sdlc-docs');
   for (const name of [...guides, 'writing-examples.md']) assert.equal(read(path.join(localDir, name)), read(path.join(released, name)));
   const { verifyLocks } = await import(pathToFileURL(path.join(root, '.standards/check.mjs')).href);
   assert.deepEqual(verifyLocks(root).failures, []);
