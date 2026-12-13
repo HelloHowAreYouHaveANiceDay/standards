@@ -23,9 +23,20 @@ const assertNavigation = (root, policyDir) => {
     }
   }
 };
+const taskFields = ['## Why', '## Owned paths', '## Acceptance', '## Verification', '## Constraints', 'Spec:'];
+// Anchored field lines in document order, ignoring HTML comments, so a missing or reordered section fails.
+const issueFields = (text) => text.replace(/<!--[\s\S]*?-->/g, '').split('\n')
+  .map(line => (line.match(/^(## [A-Za-z ]+?)\s*$/) || line.match(/^(Spec:)/) || [])[1]).filter(Boolean);
+test('issue field extraction rejects reordered or comment-only sections', () => {
+  const ok = taskFields.join('\n\n');
+  assert.deepEqual(issueFields(ok), taskFields);
+  const swapped = ok.replace('## Verification', '## TMP').replace('## Constraints', '## Verification').replace('## TMP', '## Constraints');
+  assert.notDeepEqual(issueFields(swapped), taskFields);
+  assert.notDeepEqual(issueFields(ok.replace('## Constraints', '<!-- ## Constraints -->')), taskFields);
+});
 const assertTemplates = (root) => {
   const issue = read(path.join(root, '.github/ISSUE_TEMPLATE/task.md'));
-  for (const field of ['## Why', '## Owned paths', '## Acceptance', '## Verification', '## Constraints', 'Spec:']) assert.ok(issue.includes(field), field);
+  assert.deepEqual(issueFields(issue), taskFields);
   assert.ok(read(path.join(root, '.github/PULL_REQUEST_TEMPLATE.md')).includes('## Verification'));
 };
 

@@ -11,7 +11,7 @@ about: A bounded task or bug with a checkable outcome
 ## Owned paths
 - `path/to/owned-file`
 
-<!-- One explicit repo-relative path/glob per bullet, backticked; directories end in /. Include deleted/renamed files. -->
+<!-- One explicit repo-relative path/glob per bullet, backticked; directories end in /. Include deleted/renamed files. Verify each against the default branch before marking the issue ready; for a new file, verify its parent directory. -->
 
 ## Acceptance
 - [ ] Describe an observable outcome.

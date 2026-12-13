@@ -1,7 +1,7 @@
 00eda1ee517ce8c1c1d4e6dae281b9b5318734bc074e22a56d9b151e1563d05f  .standards/sdlc-docs/RULES.md
 991be24ac096b2428514ffb703535f7fc8f2ef8f71d5480e048785f88f65862f  .standards/sdlc-docs/check.json
 a56bf9122c37b3760bdbc823d5765f1a5b5b53a0f0a7a7aa02d535862b869c5a  .standards/sdlc-docs/docs.mjs
-a50b48c1335903461270dec65a0714b4f394be26ec9dae1cc313eea758dcefaf  .standards/sdlc-docs/templates/.github/ISSUE_TEMPLATE/task.md
+2535c97be6d8863edeff91081ce926731608c9b6612342f9bf9503ad89286f0b  .standards/sdlc-docs/templates/.github/ISSUE_TEMPLATE/task.md
 4b8727dc3519cec5f8784eda272f8ce79002bf700e1904e8e92f8c0387a58fb9  .standards/sdlc-docs/templates/.github/PULL_REQUEST_TEMPLATE.md
 9cc212838bab2aab1442471de69e2e5b5f122b86f5e6582b3bcd007b1a175a85  .standards/sdlc-docs/templates/AGENTS.md
 336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49  .standards/sdlc-docs/templates/CLAUDE.md
@@ -10,4 +10,4 @@ aea9eb1cd2476e41fdc3ccf80150442664b5cf62988081cd23afc7ecde1fe975  .standards/sdl
 ec749481be12412a7c4271c3cca66e20402e2db45d9374e06a9ae83a8a26f8a6  .standards/sdlc-docs/templates/docs/specs/0000-template.md
 22dff5d5f015b518c779cdec96e3363fbbf175b91057abf26a8fcd322d582f14  .standards/sdlc-docs/testing.md
 718f0f90c08f8720baaf691e1a18aed06a0e632e673f3938def26d8dcfdb9505  .standards/sdlc-docs/writing-examples.md
-ab807eb315733572898da26e8001d7032f7fc153d009708f6b2e73fbd8c7ee09  .standards/sdlc-docs/writing.md
+909b681e94c06050bd0c466fc504f4ec222401fc916cf6f61158b0daa407d75e  .standards/sdlc-docs/writing.md

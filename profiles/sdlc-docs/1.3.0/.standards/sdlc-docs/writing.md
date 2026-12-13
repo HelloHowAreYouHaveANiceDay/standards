@@ -11,7 +11,7 @@ The issue is the coding agent's whole prompt. The agent reads the title and body
 - Acceptance: observable checks, including important edge and failure cases. Discovery work names the question and deliverable, not a guessed solution. No mandatory test-plan fields or per-test essays; see [testing.md](testing.md) for implementation/review discipline.
 - Bugs: include minimal reproduction, expected versus actual behavior, and relevant environment/version.
 - Factory-ready tasks use these sections in order: `## Why`, `## Owned paths`, `## Acceptance`, `## Verification`, `## Constraints`, then the `Spec:` line. Keep the exact `## Owned paths`, `## Acceptance` and `Spec:` fields that parsers read.
-- Owned paths: repo-relative paths/globs, one backticked path per bullet directly under the heading, no labels or comma lists; directory paths end in `/`. Include deleted/renamed files.
+- Owned paths: repo-relative paths/globs, one backticked path per bullet directly under the heading, no labels or comma lists; directory paths end in `/`. Include deleted/renamed files. Verify each path against the default branch before marking the issue ready; for a new file, verify its parent directory exists.
 - Verification: the exact commands or tests that prove Acceptance for this task.
 - Constraints: off-limits paths, approach do/don't, and sequencing such as "after #N merges".
 - Spec: a link, or `Spec: none (<reason>)` only where the target's workflow permits no spec; preserve required spec version/AC references elsewhere. A spec link supplements rather than replaces the essential handoff.
