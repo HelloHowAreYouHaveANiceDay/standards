@@ -91,6 +91,12 @@ short prose do not require coded decision/acceptance references.
 and optional examples. Shipped through `sdlc-docs`; source publication, profile release and per-repo adoption
 are separate. Factory workers use result fields rather than code-host writes.
 
+## Scheduled action loops
+
+[Action loop contract](docs/loop-contract.md) (draft for approval): shared behavior for
+scheduled deploys, issue filing, audits, watchers and posts on Mac and Windows.
+Documentation only; no loop or follower adoption is included.
+
 ## Kit development
 
 ```sh
