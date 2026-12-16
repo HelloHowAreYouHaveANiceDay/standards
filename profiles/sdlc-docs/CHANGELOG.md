@@ -1,5 +1,9 @@
 # sdlc-docs
 
+## 1.3.1
+
+- Format every scaffold template for default Prettier 3.10.0 compatibility, including ts-base followers. No wording or checker changes; existing templates remain copy-if-absent and prior releases remain byte-identical.
+
 ## 1.3.0
 
 - Factory-ready task template: Why, Owned paths (backticked, one per bullet), Acceptance (with edge/failure cases), Verification, Constraints, then `Spec:`. Writing guide: the issue title + body are the coding agent's whole prompt (never comments); one PR of about 3 hours, else split; repo-wide build/test/conventions belong in AGENTS.md. One worked factory-ready example. `docs.mjs` checker and AGENTS block unchanged; scaffold still copies only absent templates. 1.2.3 remains byte-identical.

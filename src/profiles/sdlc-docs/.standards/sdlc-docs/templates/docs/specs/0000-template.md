@@ -1,11 +1,11 @@
 ---
-id: 0000                  # 4 digits; match filename prefix; next free id at PR time
+id: 0000 # 4 digits; match filename prefix; next free id at PR time
 title: <short title>
-status: draft             # draft | approved | done
-approved:                 # chat agent only: <approved_by> YYYY-MM-DD <link to owner's message>
-appetite:                 # required once approved: positive number, USD; owner's number
-version: v1               # bump on amendments after approval
-reason:                   # when done: shipped | superseded by NNNN | abandoned: <why>
+status: draft # draft | approved | done
+approved: # chat agent only: <approved_by> YYYY-MM-DD <link to owner's message>
+appetite: # required once approved: positive number, USD; owner's number
+version: v1 # bump on amendments after approval
+reason: # when done: shipped | superseded by NNNN | abandoned: <why>
 ---
 
 # <title>
