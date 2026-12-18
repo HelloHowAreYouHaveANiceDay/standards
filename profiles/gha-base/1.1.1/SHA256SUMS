@@ -1,0 +1,4 @@
+3186d943e585006fcaae238d276aab8afabce215471831b2e3a92b1613774568  .standards/gha-base/RULES.md
+8240ce5270f4098e352f9cb616a6ea11aa48d371bb026cb09b4dfc0ffb7f86d7  .standards/gha-base/check.json
+a3c18c5704811f251587ee3ed0221bcc981d6591451985efa8d4b1b459de4c9d  .standards/gha-base/tool.mjs
+ff0ff04ae8dd72d15b027776ab57d26730c2980dc24f9de9b189d92a1c7aa411  .standards/gha-base/zizmor.yml
