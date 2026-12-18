@@ -178,6 +178,8 @@ export async function main(argv = process.argv.slice(2)) {
       return 0;
     }
     if (cmd === 'run' && target) {
+      // Only default discovery calls may have no inputs; explicit inputs and composite actions still reach the tools.
+      if (['actionlint', 'zizmor'].includes(target) && JSON.stringify(argv) === JSON.stringify(JSON.parse(fs.readFileSync(path.join(HERE, 'check.json'), 'utf8')).commands.find((c) => c.id === target)?.run.slice(2)) && ymlFiles(path.join(ROOT, '.github', 'workflows')).length === 0 && (target !== 'zizmor' || !ymlFiles(ROOT).some((f) => /^action\.ya?ml$/.test(path.basename(f))))) { console.log(`${TAG}/${target}: no matching inputs`); return 0; }
       const bins = { [target]: await ensureTool(target, pins) };
       for (const a of rest) {
         for (const m of a.matchAll(/\{([a-z]+)\}/g)) if (!bins[m[1]]) bins[m[1]] = await ensureTool(m[1], pins);

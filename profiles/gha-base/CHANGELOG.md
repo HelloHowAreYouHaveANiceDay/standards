@@ -4,6 +4,13 @@ GitHub Actions workflows and the shell inside them: actionlint (with a pinned sh
 (security audit, regular persona), installed by a zero-dependency Node runner from sha256-pinned release binaries
 (no Go, Python or npm needed), plus a suppression-reason check. Pairs with base.
 
+## 1.1.1
+
+- Default actionlint/zizmor discovery succeeds when no matching workflow inputs exist. Zizmor still runs for
+  composite action inputs anywhere in the checkout; explicit input invocations and all existing findings remain blocking.
+- Regression coverage includes absent/empty directories, malformed workflows, nested actions and explicit inputs.
+- Tool pins, security policy and prior released snapshots are unchanged.
+
 ## 1.1.0
 
 - Loosening for GitHub-owned actions, aligning zizmor's pinning policy with spec--ci-standards S2 (v2, section 6e):
