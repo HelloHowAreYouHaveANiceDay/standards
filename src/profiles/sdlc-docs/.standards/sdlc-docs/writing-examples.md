@@ -21,9 +21,16 @@ forwarded, so the fix cannot become an open redirect.
 - `src/auth/redirect.test.ts`
 
 ## Acceptance
-- [ ] A successful login returns to the original same-origin report path.
-- [ ] An external or protocol-relative return URL (`https://evil.test`, `//evil.test`) is rejected; login falls back to `/`.
-- [ ] A missing return URL still lands on `/`.
+- [ ] When login succeeds with a same-origin return path, the login handler must redirect to that path.
+- [ ] If the return URL is external or protocol-relative (`https://evil.test`, `//evil.test`), the login handler must redirect to `/`.
+- [ ] If the return URL is missing, the login handler must redirect to `/`.
+
+## Settled before admission (review rules)
+- A return URL is same-origin only when it starts with a single `/` and parses to this origin; anything else, including a malformed URL, falls back to `/`.
+- The return path keeps its query string and drops its fragment.
+
+## Out of scope (reviewer: do not block on these)
+- Preserving the return path across a password reset or a new account signup.
 
 ## Verification
 - `npm test -- redirect.test.ts`

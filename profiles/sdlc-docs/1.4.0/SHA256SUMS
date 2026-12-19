@@ -1,0 +1,13 @@
+00eda1ee517ce8c1c1d4e6dae281b9b5318734bc074e22a56d9b151e1563d05f  .standards/sdlc-docs/RULES.md
+62f8f9ccb6b9cf7f48dfc48fc9ff92b18654299d9929ff8da82a3f8b8152f71a  .standards/sdlc-docs/check.json
+a56bf9122c37b3760bdbc823d5765f1a5b5b53a0f0a7a7aa02d535862b869c5a  .standards/sdlc-docs/docs.mjs
+f27d9c325018c477b3db975b23c5c4a77f84624bb41e320df0d6fe2955b3f278  .standards/sdlc-docs/templates/.github/ISSUE_TEMPLATE/task.md
+0bfd519fa4b5d93b0af8af06ef2fa35ba70841f7969d802af683a1f8518f3785  .standards/sdlc-docs/templates/.github/PULL_REQUEST_TEMPLATE.md
+4fff4c8b308a89af300b8612c4231a2bdba8d7ad1a6c48975fabd611ca6d8f1a  .standards/sdlc-docs/templates/AGENTS.md
+336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49  .standards/sdlc-docs/templates/CLAUDE.md
+ecc851cf0dc6075a3736e262fdc375cc0340ad033edea57d271bac030caf8fd4  .standards/sdlc-docs/templates/README.md
+2123843aa873b7a09805344faf6515b84c66526dd0712a4c6ddd038d0210c795  .standards/sdlc-docs/templates/docs/decisions/0000-template.md
+5e9ca1915bb7c6b6f4926c41f6a171cd4ce8e2acf75b96304c758a2459055b2d  .standards/sdlc-docs/templates/docs/specs/0000-template.md
+22dff5d5f015b518c779cdec96e3363fbbf175b91057abf26a8fcd322d582f14  .standards/sdlc-docs/testing.md
+1989bc265ba2f0c95d02fa11a737c3ebfcb9eb3be01f5d062a02953a375bc19c  .standards/sdlc-docs/writing-examples.md
+d64c4282df616592be99a0c2814fdf660ef8917e11dbca97efb1d6ef4996e15e  .standards/sdlc-docs/writing.md

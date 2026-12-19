@@ -17,8 +17,22 @@ about: A bounded task or bug with a checkable outcome
 
 ## Acceptance
 
-- [ ] Describe an observable outcome.
-- [ ] Describe an edge or failure case and its expected handling.
+- [ ] When <trigger>, <component> must <observable result>.
+- [ ] If <failure condition>, <component> must <result>.
+
+<!-- One behavior per item; must/must not block review, should does not. Name values, lists and scopes instead of words like correctly, etc., where possible or all. More than about six items usually means two issues. -->
+
+## Settled before admission (review rules)
+
+- State one rule the reviewer would otherwise have to guess, with the exact value or behavior.
+
+<!-- Optional; delete if empty. Before the issue is ready, ask the review route to read only the issue and list what it would block on; settle each point here. For retries, races, streaming or multi-step work, say what happens on every end path (success, failure, timeout, cancel, restart) and which result wins. Re-files carry every earlier round's findings here. -->
+
+## Out of scope (reviewer: do not block on these)
+
+- Name a deliberate non-goal.
+
+<!-- Optional; delete if empty. A listed item is a decision, not a gap. -->
 
 ## Verification
 
