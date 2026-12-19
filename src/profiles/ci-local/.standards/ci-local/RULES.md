@@ -14,3 +14,9 @@ Read before changing `ci/suites.json`, local CI scripts, toolchain pins, signers
 `publish` pushes signed records to `refs/ci/<tree>`; `status` verifies then posts `builder-ci`. These are codehost side effects for the authorized harness, not ordinary worker checks. Workers supply results, not credentials, signatures or green statuses of their own invention.
 
 The approval gate covers changes under `.standards/ci-local` only. `ci/suites.json`, `ci/scripts/**` and `.github/**` are not gated here; dropped suites are shown on status. `status` reads no reviews: only a trusted caller's `--approved` lifts the gated-path block. Workers must not self-approve or pass that flag to bypass review. Do not broaden this mechanical gate or mistake it for general review approval.
+
+## Independent platform builds
+
+An opt-in `platform_paths` object maps OS names to lists of repository globs in any mode. The default branch owns this map. Platform changes need matching native records. Changes spanning platform paths require each matching OS. Shared-only changes can pass on any configured OS. OS-specific suites apply to their own builders. Use `verify --os windows` or `verify --os macos` for diagnostics. The shared status still uses the policy.
+
+After fetching main and the latest signed records, run `promote --dry-run` on the native host. Run `promote` to fast-forward the local `release-<os>` branch to the default tip, or supply `--sha` for an ancestor. Only verified native evidence counts. The deployment operator publishes fast-forwards separately and keeps the last installed version for rollback.

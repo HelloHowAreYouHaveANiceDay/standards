@@ -7,6 +7,7 @@
 //                   (--preflight: only probe the toolchain pins; a host that cannot run writes no record)
 //   sign RECORD     ssh-keygen -Y sign (namespace ci-result@hhay) -> RECORD.sig
 //   publish RECORD  put RECORD + .sig on refs/ci/<tree> (keeps the other hosts' records) and push it
+//   promote         fast-forward the native release-<os> ref after verification (--dry-run to preview)
 //   verify          the mechanical check: signatures, tree, toolchain, suites, os_required ("any" or an all-of list).
 //                   any-mode (1.8.0): one passing record carries the gate; failing records become non-blocking notes
 //   status          verify, then POST commit status `builder-ci` (the only poster; --dry-run prints the request).
@@ -29,7 +30,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.8.0';
+export const VERSION = '1.9.0';
 const NS = 'ci-result@hhay';
 const SCHEMA = 'ci-local/1';
 const RECORD_SCHEMA = 'ci-record/1';
@@ -140,6 +141,16 @@ export function validateManifest(m) {
       if (s.timeout_min !== undefined && !(Number.isFinite(s.timeout_min) && s.timeout_min > 0)) e.push(`${w}: timeout_min must be a number > 0`);
       if (s.ports !== undefined && !(Number.isInteger(s.ports) && s.ports > 0)) e.push(`${w}: ports must be a positive integer`);
     });
+  }
+  if (m.platform_paths !== undefined) {
+    const entries = Object.entries(m.platform_paths ?? {});
+    if (!anyMode || !entries.length || entries.some(([o, paths]) =>
+      !OS_CLASSES.includes(o) || !isStrArr(paths) || !paths.length || paths.some((p) => !p.trim()))) {
+      e.push('platform_paths requires os_required "any" and nonempty path lists per OS');
+    }
+    for (const s of Array.isArray(m.suites) ? m.suites : []) {
+      if (s?.os && s.os !== 'any' && !Object.hasOwn(m.platform_paths ?? {}, s.os)) e.push('unconfigured platform suite: ' + s.os);
+    }
   }
   return e;
 }
@@ -639,7 +650,24 @@ export function verifyCore(o, cwd) {
   }
   // os_required: "any" = every verified record counts, one passing record suffices (1.8.0: failing records are then
   // non-blocking notes); a list = all-of (each OS needs a record, and any failing one is a fail).
-  const osSpec = o.os ? [o.os] : (defManifest?.os_required ?? head.os_required);
+  const policy = defManifest ?? head;
+  const paths = policy.platform_paths;
+  const { files: changed } = changedFiles(cwd, sha, defRef);
+  let osSpec = policy.os_required;
+  if (paths) {
+    const errors = validateManifest(policy);
+    if (errors.length) { fail('manifest-invalid', errors[0]); return done(); }
+    const targets = Object.keys(paths);
+    if (o.os && !targets.includes(o.os)) { fail('invalid-platform', o.os); return done(); }
+    // A rename affects both owners. Use NUL-separated paths so unusual names stay exact.
+    const base = defRef && gitTry(cwd, ['merge-base', sha, defRef]);
+    const names = base && git(cwd, ['diff', '--no-renames', '--name-only', '-z', base, sha]);
+    const files = names?.code === 0 ? names.out.split('\0').filter(Boolean) : null;
+    const owners = files ? targets.filter((os) => suiteSelected({ paths: paths[os] }, files)) : targets;
+    if (owners.length) osSpec = owners;
+    summary.platforms = targets;
+  }
+  if (o.os && !(paths && o._?.[0] === 'status')) osSpec = [o.os];
   const anyMode = osSpec === 'any';
   summary.os_required = osSpec;
 
@@ -649,7 +677,6 @@ export function verifyCore(o, cwd) {
   const files = readRef(cwd, ref);
   if (!files) { waiting.push('no record yet'); return done(); }
 
-  const { files: changed } = changedFiles(cwd, sha, defRef);
   // A record that fails any check is ignored and listed as a note: ignoring one can never grant a pass.
   const verified = [];
   const note = (code, detail) => summary.notes.push({ code, detail });
@@ -676,7 +703,7 @@ export function verifyCore(o, cwd) {
   }
 
   // Records from OSes that do not count are ignored (any-mode: every OS counts).
-  const usable = anyMode ? verified : verified.filter((r) => osSpec.includes(r.os));
+  const usable = anyMode ? verified.filter((r) => !paths || Object.hasOwn(paths, r.os)) : verified.filter((r) => osSpec.includes(r.os));
   // 1.7.0: the failing / flaky test ids per suite (when the record has them), so another host can triage without the log
   const idsBy = (r, f) => Object.fromEntries((r.suites ?? []).filter((s) => Array.isArray(s[f]) && s[f].length).map((s) => [s.id, s[f].map((t) => (t.project ? `${t.id} [${t.project}]` : t.id))]));
   for (const r of usable) {
@@ -696,6 +723,7 @@ export function verifyCore(o, cwd) {
     summary.notes.push({ code: 'record-failed-nonblocking', detail: `${why}${r.replaced ? ' (replaced by a later record)' : ''}; non-blocking: ${passing.map((x) => x.os).join(', ')} passed`, os: r.os, signer: r.signer, reason: r.reason ?? 'outcome fail', failed_suites: (r.suites ?? []).filter((x) => x.status === 'failed').map((x) => x.id), ...(Object.keys(ft).length ? { failed_tests: ft } : {}), ...(r.replaced ? { replaced: true } : {}) });
   }
   for (const s of head.suites.filter((x) => x.required)) {
+    if (paths && s.os && s.os !== "any" && !gating.some((r) => r.os === s.os)) continue;
     const sts = gating.map((r) => ({ os: r.os, st: r.suites?.find((x) => x.id === s.id)?.status }));
     const failedOn = sts.find((x) => x.st === 'failed');
     if (failedOn) { fail('suite-failed', `${s.id} failed on ${failedOn.os}`); continue; }
@@ -729,6 +757,25 @@ function cmdVerify(o) {
   const verdict = verdictOf(v);
   const result = { verdict, ...v.summary, reasons: v.reasons, missing_os: v.pending ?? [], waiting: v.waiting };
   return { exit: verdict === 'pass' ? 0 : verdict === 'fail' ? 1 : 2, result };
+}
+
+// Promotion is explicit, local and fast-forward only. Publishing the ref belongs to the
+// deployment operator. Never let a branch argument, PR, alternate signer or approval
+// override choose the policy for the promotion.
+function cmdPromote(o) {
+  const cwd = repoRoot(o);
+  const target = hostOs();
+  const base = defaultBranchRef(cwd);
+  if (!base || !readManifestAt(cwd, base)?.platform_paths?.[target]) throw usage('promote requires a configured native platform');
+  if (o.os && o.os !== target) throw usage('promote must run on the target OS');
+  const sha = gitOk(cwd, ['rev-parse', '--verify', '--end-of-options', (o.sha ?? base) + '^{commit}']);
+  if (git(cwd, ['merge-base', '--is-ancestor', sha, base]).code) throw usage('candidate must be on the default branch');
+  const ref = 'refs/heads/release-' + target;
+  const old = gitTry(cwd, ['rev-parse', '--verify', '-q', ref]);
+  if (old && git(cwd, ['merge-base', '--is-ancestor', old, sha]).code) throw usage('promotion must fast-forward');
+  const v = cmdVerify({sha, os:target}, cwd);
+  if (!v.exit && !o['dry-run']) gitOk(cwd, ['update-ref', ref, sha, old ?? ''], 'promote');
+  return { exit:v.exit, result:{...v.result, ref, previous:old, updated:!v.exit && !o['dry-run'] && old !== sha} };
 }
 
 // ---------- status ----------
@@ -811,7 +858,7 @@ function cmdInit(o) {
 }
 
 // ---------- main ----------
-const VERBS = { run: cmdRun, sign: cmdSign, publish: cmdPublish, verify: cmdVerify, status: cmdStatus, 'check-manifest': cmdCheckManifest, init: cmdInit };
+const VERBS = { promote: cmdPromote, run: cmdRun, sign: cmdSign, publish: cmdPublish, verify: cmdVerify, status: cmdStatus, 'check-manifest': cmdCheckManifest, init: cmdInit };
 
 export async function main(argv) {
   let o; let json = argv.includes('--json');
