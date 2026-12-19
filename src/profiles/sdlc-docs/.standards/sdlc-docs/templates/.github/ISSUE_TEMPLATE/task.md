@@ -17,8 +17,10 @@ about: A bounded task or bug with a checkable outcome
 
 ## Acceptance
 
-- [ ] Describe an observable outcome.
-- [ ] Describe an edge or failure case and its expected handling.
+- [ ] When <trigger>, <component> must <observable result>.
+- [ ] If <failure condition>, <component> must <result>.
+
+<!-- One behavior per item; must/must not block review, should does not. Name values, lists and scopes instead of words like correctly, etc., where possible or all. More than about six items usually means two issues. -->
 
 ## Settled before admission (review rules)
 

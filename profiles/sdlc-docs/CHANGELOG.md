@@ -2,7 +2,7 @@
 
 ## 1.4.0
 
-- Tighter task specs: the task template adds two optional sections between Acceptance and Verification, `## Settled before admission (review rules)` and `## Out of scope (reviewer: do not block on these)`. The writing guide adds a pre-admission review-route check, defining end-path semantics for retrying, racing, streaming and multi-step work, checking "same as existing X" claims, and carrying earlier review findings into re-files. One worked example. Parser-read fields and their order are unchanged; the `docs.mjs` checker and AGENTS block are unchanged; scaffold still copies only absent templates. 1.3.1 remains byte-identical.
+- Tighter task specs. Task template: optional `## Settled before admission (review rules)` and `## Out of scope (reviewer: do not block on these)` sections between Acceptance and Verification, and acceptance placeholders in trigger/response form. Writing guide: a ready bar (0-3 well-specified rating by a reader who cannot ask questions; 0 or 1 is ready), pre-admission review-route check, end-path semantics, and a precise-acceptance section (one behavior per item, must/should/may meanings, named replacements for vague words, open lists, escape clauses and unscoped absolutes, terms defined once, outcomes not implementation, leave out what the repo already shows, small issues). Basis adds SWE-bench Verified, Copilot/Codex task guidance, EARS, RFC 2119, INCOSE rules and KEP non-goals. Worked example uses the new form. Parser-read fields and order, the `docs.mjs` checker and AGENTS block are unchanged; scaffold still copies only absent templates. 1.3.1 remains byte-identical.
 
 ## 1.3.1
 
