@@ -1,0 +1,12 @@
+# Spec-driven testing
+
+Build from acceptance criteria. Test behavior, not implementation. Prove it works before calling it done.
+
+- **Specify:** outcome, boundaries and observable acceptance in the issue; link a deeper spec only when needed and permitted by the repo's workflow. Preserve required spec references and approvals. No mandatory test-plan fields or per-test essays.
+- **Implement:** one behavior at a time: failing test -> minimal code -> refactor. For new/changed runtime behavior and bug fixes, observe the test fail for the intended reason before implementing. Reuse existing tests; if they already expose the defect, do not duplicate them. Behavior-preserving refactors run the relevant existing tests before and after; no artificial failure. Docs, content and pure config need appropriate checks, not manufactured runtime tests.
+- **Select:** each changed behavior needs appropriate evidence, not a test per function or a coverage quota. Protect a distinct product contract, regression or material risk at the cheapest adequate layer. Test observable outcomes through real interfaces; mock unavoidable external boundaries, not the behavior under test. Snapshots are useful only when the captured output is a meaningful contract.
+- **Organize:** follow native stack conventions and group by behavior/domain. Keep fast unit checks, boundary/integration checks and critical browser journeys separately runnable. Repeat a scenario across layers only when each catches a distinct failure.
+- **Review:** check acceptance and test value, including missing risk coverage, redundancy and implementation coupling. Consolidate low-value tests when touching the area or in a targeted audit; retain equivalent protection and existing deletion-review safeguards. Do not prune by count or weaken gates to get green.
+- **Ship:** run relevant checks during development and required suites before merge. Verify deployed behavior where applicable; green CI or merge alone is not delivery. Expensive suites and quarantines need an explicit reason and owner; quarantines also need an expiry, not silent skipping.
+
+Evidence can be three short lines: **Changed / Verified / Remaining gaps**. Name actual commands/results or link evidence; distinguish local checks, published CI and live verification. Omit empty sections and pasted logs. Keep worker result schemas and permissions unchanged: headless workers put this evidence in supported fields, and the coordinator carries it forward. No new CI machinery or test-count target.

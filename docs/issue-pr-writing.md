@@ -3,7 +3,7 @@
 The standard is [the local writing guide](../src/profiles/sdlc-docs/.standards/sdlc-docs/writing.md), shipped by `sdlc-docs` so workers need neither a kit checkout nor network access to read it. [Worked examples](../src/profiles/sdlc-docs/.standards/sdlc-docs/writing-examples.md) are separate and loaded only when useful.
 
 Reusable starting points:
-- [Task/bug issue](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/ISSUE_TEMPLATE/task.md): factory-ready sections Why, Owned paths, Acceptance, Verification, Constraints, Spec; sizing and prompt rules live in the guide's Issues section.
+- [Task/bug issue](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/ISSUE_TEMPLATE/task.md): factory-ready sections Why, Owned paths, Acceptance, optional settled review rules and out-of-scope lines, Verification, Constraints, Spec; sizing and prompt rules live in the guide's Issues section.
 - [PR](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/PULL_REQUEST_TEMPLATE.md)
 
 ## Delivery and adoption

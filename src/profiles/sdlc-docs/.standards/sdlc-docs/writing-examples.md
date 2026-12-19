@@ -25,6 +25,13 @@ forwarded, so the fix cannot become an open redirect.
 - [ ] An external or protocol-relative return URL (`https://evil.test`, `//evil.test`) is rejected; login falls back to `/`.
 - [ ] A missing return URL still lands on `/`.
 
+## Settled before admission (review rules)
+- A return URL is same-origin only when it starts with a single `/` and parses to this origin; anything else, including a malformed URL, falls back to `/`.
+- The return path keeps its query string and drops its fragment.
+
+## Out of scope (reviewer: do not block on these)
+- Preserving the return path across a password reset or a new account signup.
+
 ## Verification
 - `npm test -- redirect.test.ts`
 

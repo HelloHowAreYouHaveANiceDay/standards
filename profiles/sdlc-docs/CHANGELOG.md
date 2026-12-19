@@ -1,5 +1,9 @@
 # sdlc-docs
 
+## 1.4.0
+
+- Tighter task specs: the task template adds two optional sections between Acceptance and Verification, `## Settled before admission (review rules)` and `## Out of scope (reviewer: do not block on these)`. The writing guide adds a pre-admission review-route check, defining end-path semantics for retrying, racing, streaming and multi-step work, checking "same as existing X" claims, and carrying earlier review findings into re-files. One worked example. Parser-read fields and their order are unchanged; the `docs.mjs` checker and AGENTS block are unchanged; scaffold still copies only absent templates. 1.3.1 remains byte-identical.
+
 ## 1.3.1
 
 - Format every scaffold template for default Prettier 3.10.0 compatibility, including ts-base followers. No wording or checker changes; existing templates remain copy-if-absent and prior releases remain byte-identical.

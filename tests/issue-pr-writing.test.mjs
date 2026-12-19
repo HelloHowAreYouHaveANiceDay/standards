@@ -40,6 +40,16 @@ const assertTemplates = (root) => {
   assert.ok(read(path.join(root, '.github/PULL_REQUEST_TEMPLATE.md')).includes('## Verification'));
 };
 
+const optionalTaskSections = ['## Settled before admission (review rules)', '## Out of scope (reviewer: do not block on these)'];
+test('task template places optional review-rule sections between Acceptance and Verification', () => {
+  const issue = read(path.join(std, 'templates/.github/ISSUE_TEMPLATE/task.md')).replace(/<!--[\s\S]*?-->/g, '');
+  const at = (heading) => issue.split('\n').findIndex(line => line.trim() === heading);
+  const [settled, outOfScope] = optionalTaskSections.map(at);
+  assert.ok(settled > at('## Acceptance') && outOfScope > settled && at('## Verification') > outOfScope);
+  // Parenthesised optional headings must not change the parser-read field order.
+  assert.deepEqual(issueFields(issue), taskFields);
+});
+
 test('source scaffold supplies local guide navigation and parser-compatible templates', () => {
   const root = tmpdir('writing-source-');
   scaffold(root);
