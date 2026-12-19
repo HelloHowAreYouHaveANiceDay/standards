@@ -14,7 +14,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { KIT_ROOT, tmpdir } from './helpers.mjs';
 
-const DIR = process.env.CI_LOCAL_SRC ? path.join(KIT_ROOT, 'src/profiles/ci-local') : path.join(KIT_ROOT, 'profiles/ci-local/1.8.0');
+const DIR = process.env.CI_LOCAL_SRC ? path.join(KIT_ROOT, 'src/profiles/ci-local') : path.join(KIT_ROOT, 'profiles/ci-local/1.9.0');
 const CI_SRC = path.join(DIR, '.standards/ci-local/ci.mjs');
 const CI_101 = path.join(KIT_ROOT, 'profiles/ci-local/1.0.1/.standards/ci-local/ci.mjs');
 const { VERSION } = await import(pathToFileURL(CI_SRC).href);
@@ -941,4 +941,50 @@ test('1.7.0 compat: a record carrying the new optional fields still verifies wit
   simulate(repo, sha, 'linux', { version: '1.6.0', status: { unit: 'flaky' }, suiteExtra: { unit: { flaky_tests: [{ id: 'a.test.ts::x', error: 'Error: y' }], log_tail: 'tail\n' } } });
   const v = ci(repo, ['verify', '--sha', sha]);
   assert.equal(v.code, 0, JSON.stringify(v)); assert.equal(v.result.verdict, 'pass');
+});
+
+// The signature fixtures exercise the real selector and local fast-forward.
+const nativeManifest = () => anyManifest({
+  platform_paths: { windows: ['win/**'], macos: ['mac/**'] },
+  suites: ['any','windows','macos'].map(os => ({ id:os, os, run:['x'], required:true })),
+});
+
+test('platform paths use native evidence and shared changes can ship independently', () => {
+  const repo = fixture({ man:nativeManifest() });
+  const sha = branch(repo, 'native', {'win/pipe.rs':'x'});
+  simulate(repo, sha, 'macos');
+  assert.equal(ci(repo,['verify','--sha',sha]).code,2);
+  simulate(repo, sha, 'windows');
+  assert.equal(ci(repo,['verify','--sha',sha]).code,0);
+  const shared = feat(repo);
+  simulate(repo, shared, 'linux');
+  assert.equal(ci(repo,['verify','--sha',shared]).code,2);
+  simulate(repo, shared, 'macos', {outcome:'fail',status:{macos:'failed'}});
+  simulate(repo, shared, 'windows');
+  assert.equal(ci(repo,['verify','--sha',shared]).code,0);
+  assert.equal(ci(repo,['verify','--sha',shared,'--os','macos']).code,1);
+  assert.equal(ci(repo,['verify','--sha',shared,'--os','windows']).code,0);
+  const both = branch(repo,'both',{'win/a':'x','mac/b':'y'});
+  simulate(repo,both,'windows');
+  assert.equal(ci(repo,['verify','--sha',both]).code,2);
+  simulate(repo,both,'macos');
+  assert.equal(ci(repo,['verify','--sha',both]).code,0);
+});
+
+test('native promotion only advances verified default-branch commits for this host', () => {
+  const repo = fixture({man:anyManifest({platform_paths:{[HOST]:['native/**'],[OTHER]:['other/**']}})});
+  const base = g(repo,'rev-parse','main');
+  simulate(repo,base,OTHER);
+  assert.equal(ci(repo,['promote']).code,2);
+  simulate(repo,base,HOST);
+  assert.equal(ci(repo,['promote','--os',OTHER]).code,64);
+  assert.equal(ci(repo,['promote','--dry-run']).result.updated,false);
+  assert.equal(ci(repo,['promote']).result.updated,true);
+  const sha = feat(repo);
+  simulate(repo,sha,HOST);
+  assert.equal(ci(repo,['promote','--sha',sha]).code,64);
+  g(repo,'merge','--ff-only',sha);
+  assert.equal(ci(repo,['promote']).code,0);
+  assert.equal(ci(repo,['promote','--sha',base]).code,64);
+  assert.equal(g(repo,'rev-parse','release-'+HOST),sha);
 });

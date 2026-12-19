@@ -5,6 +5,10 @@ Builder-side CI (spec `_design-ci/spec-builder-side-ci.v3.md`, slice S0a): the v
 `publish`; `verify` / `status` are the mechanical gate. The gate in the follower's own CI only lints the manifest
 and allowed signers (`check-manifest`); no tests run on GitHub.
 
+## 1.9.0
+
+Opt-in platform_paths assigns native PR checks to changed platform files. Shared changes accept a passing configured host. Local promote verifies the native build before advancing its release branch.
+
 ## 1.8.0
 
 No single OS blocks an any-mode tree (owner decision, libo 2026-11-29: "No single os should be blocking."). Replaces the
