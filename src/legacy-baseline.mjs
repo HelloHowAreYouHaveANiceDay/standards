@@ -5,6 +5,7 @@ import { delimiter, isAbsolute, join, relative } from 'node:path';
 import { TextDecoder } from 'node:util';
 import { validateManifest, lintSigners } from '../profiles/ci-local/1.8.0/.standards/ci-local/ci.mjs';
 import { planLegacy } from './legacy-plan.mjs';
+import { planBlobs } from './plan-blobs.mjs';
 
 const oidPattern = /^[0-9a-f]{40}(?![\s\S])/;
 const limit = 4 * 1024 * 1024;
@@ -90,7 +91,7 @@ function capture(root, commit, includeLocks, compare, treeOnly = false) {
     let manifestOid = null;
     let vendorOid = null;
     const entries = read(['ls-tree', '-z', tree]);
-    if (treeOnly) return compare ? compare(undefined, read, tree) : tree;
+    if (treeOnly) return compare ? compare(undefined, read, tree, object) : tree;
     let start = 0;
     while (start < entries.length) {
       const end = entries.indexOf(0, start);
@@ -143,6 +144,78 @@ function capture(root, commit, includeLocks, compare, treeOnly = false) {
     return compare ? compare(inventory, read, tree) : inventory;
   } catch {
     throw new Error(includeLocks ? 'Unable to capture legacy locks' : 'Unable to capture legacy baseline');
+  }
+}
+
+/** Capture complete migration inputs from one pinned commit, without parsing content. */
+export function captureInputs(root, commit) {
+  try {
+    return capture(root, commit, false, (_, read, tree, object) => {
+      const entries = (oid) => {
+        const bytes = read(['ls-tree', '-z', oid]);
+        const result = [];
+        let offset = 0;
+        while (offset < bytes.length) {
+          const end = bytes.indexOf(0, offset);
+          const tab = bytes.indexOf(9, offset);
+          if (end < 0 || tab < offset || tab > end) throw new Error();
+          const header = /^(\d{6}) (blob|tree|commit) ([0-9a-f]{40})(?![\s\S])/.exec(
+            bytes.subarray(offset, tab).toString('latin1'));
+          const name = bytes.subarray(tab + 1, end).toString('latin1');
+          if (!header || !name || name.includes('/')) throw new Error();
+          result.push({ name, mode: header[1], type: header[2], oid: header[3] });
+          offset = end + 1;
+        }
+        return result;
+      };
+      const select = (list, name) => {
+        const matches = list.filter((entry) => entry.name === name);
+        if (matches.length > 1) throw new Error();
+        return matches[0];
+      };
+      const directory = (entry) => {
+        if (!entry || entry.mode !== '040000' || entry.type !== 'tree') throw new Error();
+        return entries(entry.oid);
+      };
+      let count = 0;
+      let total = 0;
+      const file = (entry, path) => {
+        if (!entry || !scopePath(path) || entry.type !== 'blob' ||
+            !['100644', '100755'].includes(entry.mode) || ++count > 512) throw new Error();
+        const bytes = Buffer.from(object(entry.oid, 'blob'));
+        total += bytes.length;
+        if (total > 16 * 1024 * 1024) throw new Error();
+        return { path, mode: entry.mode, bytes };
+      };
+      const top = entries(tree);
+      const manifestEntry = select(top, '.standards.json');
+      const manifest = manifestEntry ? file(manifestEntry, '.standards.json') : null;
+      const suite = file(select(directory(select(top, 'ci')), 'suites.json'), 'ci/suites.json');
+      const managed = [];
+      const walk = (entry, path) => {
+        if (!scopePath(path) || path.split('/').length > 32) throw new Error();
+        if (entry.mode === '040000' && entry.type === 'tree') {
+          const children = directory(entry);
+          if (!children.length) throw new Error();
+          const seen = new Set();
+          for (const child of children) {
+            if (seen.has(child.name)) throw new Error();
+            seen.add(child.name);
+            walk(child, path + '/' + child.name);
+          }
+        } else managed.push(file(entry, path));
+      };
+      const vendor = select(top, '.standards');
+      if (vendor) {
+        if (vendor.mode !== '040000' || vendor.type !== 'tree') throw new Error();
+        walk(vendor, '.standards');
+      }
+      managed.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+      planBlobs([...managed, ...(manifest ? [manifest] : []), suite], []);
+      return { managed, manifest, suite };
+    }, true);
+  } catch {
+    throw new Error('Unable to capture migration inputs');
   }
 }
 
