@@ -37,7 +37,7 @@ function parseManifest(bytes) {
 }
 
 /** Capture internal legacy evidence from one immutable SHA-1 commit. */
-function capture(root, commit, includeLocks, compare) {
+function capture(root, commit, includeLocks, compare, treeOnly = false) {
   try {
     if (typeof root !== 'string' || !isAbsolute(root) ||
         typeof commit !== 'string' || !oidPattern.test(commit)) throw new Error();
@@ -90,6 +90,7 @@ function capture(root, commit, includeLocks, compare) {
     let manifestOid = null;
     let vendorOid = null;
     const entries = read(['ls-tree', '-z', tree]);
+    if (treeOnly) return tree;
     let start = 0;
     while (start < entries.length) {
       const end = entries.indexOf(0, start);
@@ -142,6 +143,17 @@ function capture(root, commit, includeLocks, compare) {
     return compare ? compare(inventory, read, tree) : inventory;
   } catch {
     throw new Error(includeLocks ? 'Unable to capture legacy locks' : 'Unable to capture legacy baseline');
+  }
+}
+
+/** Compare pinned Git tree identities only; this supplies no gate evidence. */
+export function sameRollbackTree(root, baselineCommit, restoredCommit) {
+  try {
+    const baselineTree = capture(root, baselineCommit, false, undefined, true);
+    const restoredTree = capture(root, restoredCommit, false, undefined, true);
+    return baselineTree === restoredTree;
+  } catch {
+    throw new Error('Unable to compare rollback trees');
   }
 }
 
