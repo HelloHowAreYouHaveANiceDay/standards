@@ -127,6 +127,14 @@ test(
     assert.equal(call('verify', ...args).native.verdict, 'pending');
     Object.assign(config, signing);
     enroll();
+    config.mode = 'isolated';
+    enroll();
+    const isolated = call('run', ...args, '--head', oid());
+    assert.equal(isolated.published, false);
+    assert.equal(isolated.outcome, 'pass');
+    assert.equal(call('verify', ...args).native.verdict, 'pending');
+    config.mode = 'signed';
+    enroll();
     const result = call('run', ...args, '--head', oid());
     assert.equal(result.published, true);
     assert.equal(result.verdict, 'pass');

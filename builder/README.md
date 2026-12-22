@@ -65,7 +65,10 @@ full SHA when requesting a reviewed operation. A changed head or base
 stops subsequent publication. All evidence and commit statuses target
 the resolved immutable inputs. No operation merges a PR.
 
-- `inspect` grants no execution.
+- `inspect` grants no repository execution. On Windows an operator can
+  enable an empty-checkout readiness probe using the pinned worker.
+- `isolated` exercises a pinned executor without signing or publishing.
+  It repeats completed previews on request. See [Windows worker qualification](windows/README.md).
 - `local` runs setup and suites in a clean detached checkout with a reduced
   environment and temporary home. Use only for independently trusted code
   on an unprivileged development host. It shares the caller's OS identity

@@ -60,7 +60,7 @@ function enrollment() {
   if (!fs.existsSync(config)) return { repositories: [], mode: 'disabled' };
   const c = file(config);
   check(
-    ['inspect', 'local', 'signed'].includes(c.mode) &&
+    ['inspect', 'local', 'isolated', 'signed'].includes(c.mode) &&
       Array.isArray(c.repositories) &&
       c.repositories.every((s) => typeof s === 'string' && /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(s)),
     'Invalid host enrollment',
@@ -76,12 +76,26 @@ function enrollment() {
     check(path.isAbsolute(c.mirror) && c.repositories.length === 1, 'Offline mirror requires one repository');
   if (c.mode === 'signed') {
     check(
-      /^[a-zA-Z0-9_.-]+@[a-zA-Z0-9_-]+$/.test(c.signer) && isFile(c.key) && isFile(c.executor),
-      'Signed mode requires a signer, private key and isolated suite executor',
+      /^[a-zA-Z0-9_.-]+@[a-zA-Z0-9_-]+$/.test(c.signer) && isFile(c.key),
+      'Signed mode requires a signer and private key',
     );
+  }
+  if (c.windowsProbe)
+    check(platform === 'windows' && c.mode === 'inspect' && c.windowsProbe === true, 'Invalid Windows probe');
+  if (c.mode === 'signed' || c.mode === 'isolated' || c.windowsProbe) {
+    check(isFile(c.executor), 'Isolated executor required');
     check(
       typeof c.executorSha256 === 'string' && sha(fs.readFileSync(c.executor)) === c.executorSha256,
       'Executor pin mismatch',
+    );
+  }
+  if (c.windowsToolkit) {
+    check(
+      platform === 'windows' &&
+        c.mode === 'isolated' &&
+        path.isAbsolute(c.windowsToolkit) &&
+        fs.lstatSync(c.windowsToolkit).isDirectory(),
+      'The Windows toolkit is for isolated previews only',
     );
   }
   return c;
@@ -130,7 +144,7 @@ function executorBridge() {
   cp.spawnSync = (program, argv, options) => {
     if (program === 'git' && options.cwd && !options.shell) return spawn(program, argv, options);
     const env = Object.fromEntries(
-      Object.entries(options.env).filter(([k]) => /^CI_(PORT_BASE_\d+|SUITE|ATTEMPT)$/.test(k)),
+      Object.entries(options.env).filter(([k]) => /^CI_(PORT_BASE_\d+|(LOCAL_)?(SUITE|ATTEMPT))$/.test(k)),
     );
     const message = {
       version: 1,
@@ -178,6 +192,35 @@ function workerEnvironment(root) {
     GIT_CONFIG_GLOBAL: join(home, 'empty.gitconfig'),
     GIT_TERMINAL_PROMPT: '0',
   };
+}
+
+function windowsWorker(c, root, kind, program) {
+  const work = join(root, 'worker');
+  const result = spawnSync(c.executor, [], {
+    cwd: root,
+    env: workerEnvironment(root),
+    input: JSON.stringify({ version: 1, kind, program, argv: [], env: {}, work, timeout: 15000 }),
+    windowsHide: true,
+    timeout: 30000,
+  });
+  return result.status;
+}
+
+function probeWindows(c) {
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'bim-builder-'));
+  try {
+    for (const name of ['worker', 'toolkit']) fs.mkdirSync(join(root, name));
+    const code = windowsWorker(c, root, 'probe', 'type nul > nul');
+    return {
+      backend: 'windows-appcontainer',
+      nul: code === 0 ? 'available' : code === 1 ? 'unavailable' : 'probe_failed',
+      publication: 'disabled',
+    };
+  } finally {
+    if (fs.existsSync(join(root, 'container.id')))
+      check(windowsWorker(c, root, 'cleanup') === 0, 'Container probe cleanup failed');
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  }
 }
 
 function build(c, root) {
@@ -295,13 +338,13 @@ function build(c, root) {
     if (verb === 'status') result.attempt = fs.existsSync(state) ? file(state) : null;
     return result;
   }
-  check(c.mode === 'signed' || c.mode === 'local', 'Host is inspection-only');
+  check(['signed', 'isolated', 'local'].includes(c.mode), 'Host is inspection-only');
   check(!policyChanged, 'CI policy changed. Requires independent review.');
   check(g('ls-tree', head, '--', manifest).startsWith('100644 blob '), 'Expected a regular suite manifest');
   fs.mkdirSync(path.dirname(state), { recursive: true });
   if (fs.existsSync(state)) {
     const previous = file(state);
-    if (previous.phase === 'complete') {
+    if (previous.phase === 'complete' && c.mode !== 'isolated') {
       if (previous.published) {
         const evidence = verify();
         check(
@@ -335,6 +378,8 @@ function build(c, root) {
       allowed.split('\n').some((line) => line.split(/\s+/)[0].split(',').includes(signer)),
       'Signer not enrolled on default branch',
     );
+  }
+  if (c.mode === 'signed' || c.mode === 'isolated') {
     const work = join(root, 'worker');
     git(root, 'clone', '--quiet', '--no-local', '--no-checkout', control, work);
     git(work, 'fetch', '--quiet', 'origin', upstream + ':' + upstream, 'refs/builder/head');
@@ -342,6 +387,24 @@ function build(c, root) {
     git(work, 'checkout', '--quiet', '--detach', head);
     git(work, 'remote', 'remove', 'origin');
     git(work, 'update-ref', upstream, base);
+    if (c.windowsToolkit) {
+      // Copy only operator-staged ordinary files. Never give the worker an ACL on the source.
+      fs.cpSync(c.windowsToolkit, join(root, 'toolkit'), {
+        recursive: true,
+        filter(p) {
+          const stat = fs.lstatSync(p);
+          check(stat.isDirectory() || stat.isFile(), 'Unsupported toolkit entry');
+          return true;
+        },
+      });
+      const probe = windowsWorker(c, root, 'probe', 'type nul > nul');
+      check(
+        probe === 0,
+        probe === 1
+          ? 'Windows AppContainer cannot use NUL. Host preflight failed. No suite ran.'
+          : 'Windows AppContainer startup failed. No suite ran.',
+      );
+    }
     const bridge = join(root, 'bridge.cjs');
     fs.writeFileSync(bridge, '(' + executorBridge.toString() + ')()');
     clean.BUILDER_EXECUTOR = JSON.stringify({ executor: c.executor, work });
@@ -355,7 +418,7 @@ function build(c, root) {
   const run = ci('run', cliArgs, clean, preload);
   current();
   const summary = { outcome: run.outcome, suites: run.suites };
-  if (c.mode === 'local') return remember('complete', { ...summary, published: false });
+  if (c.mode !== 'signed') return remember('complete', { ...summary, published: false });
   const record = join(out, 'record.' + platform + '.' + signer.split('@')[1] + '.json');
   const rec = file(record);
   check(
@@ -424,12 +487,7 @@ function main() {
   };
   if (verb === 'capabilities') return info;
   if (verb === 'doctor') {
-    const tools = [
-      'git',
-      'node',
-      'ssh-keygen',
-      ...(!c.mirror ? ['gh'] : []),
-    ];
+    const tools = ['git', 'node', 'ssh-keygen', ...(!c.mirror ? ['gh'] : [])];
     const missing = tools.filter(
       (t) => spawn(t, t === 'ssh-keygen' ? ['-?'] : ['--version'], os.tmpdir()).error,
     );
@@ -441,6 +499,7 @@ function main() {
       ok: !missing.length && authenticated !== false && c.mode !== 'disabled' && c.repositories.length > 0,
       missing,
       authenticated,
+      worker: c.windowsProbe || c.windowsToolkit ? probeWindows(c) : undefined,
     };
   }
   check(
@@ -461,6 +520,9 @@ function main() {
     root = fs.mkdtempSync(join(os.tmpdir(), 'bim-builder-'));
     return build(c, root);
   } finally {
+    if (root && c.windowsToolkit && fs.existsSync(join(root, 'container.id'))) {
+      check(windowsWorker(c, root, 'cleanup') === 0, 'Container cleanup failed. Reconcile the host lock.');
+    }
     if (root) fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
     if (lock) fs.rmdirSync(lock);
   }
