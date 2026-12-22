@@ -45,6 +45,23 @@ test(
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
     });
     const compiler = path.join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+    const helper = path.join(root, 'check.exe');
+    const compiled = spawnSync(
+      compiler,
+      [
+        '/nologo',
+        '/noconfig',
+        '/platform:x64',
+        '/reference:System.dll',
+        '/out:' + helper,
+        fileURLToPath(new URL('NullDevice.cs', import.meta.url)),
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(compiled.status, 0, compiled.stdout);
+    const synthetic = spawnSync(helper, ['test'], { encoding: 'utf8' });
+    assert.equal(synthetic.status, 0, synthetic.stderr);
+    assert.match(synthetic.stdout, /rollback passed/);
     const built = spawnSync(
       compiler,
       [

@@ -2,7 +2,7 @@
 
 The native x64 worker is for inspection and **unsigned isolated previews**.
 It is not qualified for signing. Use the controller from the parent directory.
-There is no service, Factory line, shared agent account or administrator setup.
+Routine runs use the controller account. Only the optional device repair below needs an administrator.
 
 ## Build and test
 
@@ -35,11 +35,50 @@ alone is insufficient to qualify the host.
 
 - `unavailable` means the shell probe failed. Cargo needs NUL when it
   creates child processes. Check the worker under the actual host identity.
-  Use a compatible worker host if the device is unavailable. Do not run
-  candidate commands as the controller or grant broad device access.
+  Use a compatible host or review the optional device repair below.
 - `probe_failed` means the observer could not complete the check. Validate
   the executable pin, Windows profile creation and job support.
 - `available` permits the next qualification step. Publication stays disabled.
+
+## Optional NUL repair
+
+Check the device from **ordinary** x64 Windows PowerShell in the Standards
+root. The synthetic tests operate on an in-memory ACL.
+
+```powershell
+.\builder\windows\nul-access.ps1 Check
+```
+
+If the grant is missing, review both the script and NullDevice.cs from a
+trusted checkout. Run the following once in **elevated** Windows PowerShell.
+
+```powershell
+.\builder\windows\nul-access.ps1 Install
+```
+
+This adds read/write access (0x12019f) on the NUL device for **all ordinary
+AppContainers** (S-1-15-2-1), including apps unrelated to Builder. It leaves
+file permissions and the restricted-package group unchanged. A SYSTEM task
+named Standards-Builder-Null reapplies the grant on boot using a fixed
+helper under Program Files. Only SYSTEM and Administrators may access the
+installed helper. No task is needed if the grant was already present.
+
+Check `bim builder doctor` from the normal controller account after installation
+and again on the next boot. Never launch the builder itself elevated.
+NUL availability alone does not prove Rust tooling works. Test a scratch
+Cargo project, rustfmt and Clippy. Check that Rust's `canonicalize` can
+resolve the checkout within the sandbox before trusting any failure.
+
+For rollback use elevated Windows PowerShell.
+
+```powershell
+.\builder\windows\nul-access.ps1 Remove
+```
+
+Removal disables the task, then removes only the grant recorded for this
+kernel session and deletes the task and helper. A volatile machine registry
+key tracks the before/after ACLs. If permissions drift, removal stops with
+the task disabled for manual review.
 
 ## Unsigned qualification
 
