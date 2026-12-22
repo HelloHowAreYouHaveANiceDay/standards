@@ -35,7 +35,7 @@ function parseManifest(bytes) {
 }
 
 /** Capture internal legacy evidence from one immutable SHA-1 commit. */
-export function captureLegacy(root, commit) {
+function capture(root, commit, includeLocks) {
   try {
     if (typeof root !== 'string' || !isAbsolute(root) ||
         typeof commit !== 'string' || !oidPattern.test(commit)) throw new Error();
@@ -106,8 +106,72 @@ export function captureLegacy(root, commit) {
       start = end + 1;
     }
     const parsed = manifestOid === null ? undefined : parseManifest(object(manifestOid, 'blob'));
-    return { commit, manifestOid, vendorOid, plan: planLegacy(parsed, vendorOid !== null) };
+    const baseline = { commit, manifestOid, vendorOid, plan: planLegacy(parsed, vendorOid !== null) };
+    if (!includeLocks) return baseline;
+    const expected = new Set(Object.keys(baseline.plan.sources)
+      .filter((name) => /^[a-z0-9][a-z0-9-]*(?![\s\S])/.test(name) && name !== 'generated')
+      .map((name) => name + '.SHA256SUMS'));
+    const locks = [];
+    let total = 0;
+    const suffix = Buffer.from('.SHA256SUMS');
+    const vendorEntries = vendorOid === null ? Buffer.alloc(0) : read(['ls-tree', '-z', vendorOid]);
+    let offset = 0;
+    while (offset < vendorEntries.length) {
+      const end = vendorEntries.indexOf(0, offset);
+      const tab = vendorEntries.indexOf(9, offset);
+      if (end < 0 || tab < offset || tab > end) throw new Error();
+      const rawName = vendorEntries.subarray(tab + 1, end);
+      if (rawName.subarray(-suffix.length).equals(suffix)) {
+        if (locks.length === 64) throw new Error();
+        const name = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(rawName);
+        const [mode, type, oid] = vendorEntries.subarray(offset, tab).toString('ascii').split(' ');
+        if (!['100644', '100755'].includes(mode) || type !== 'blob' || !oidPattern.test(oid)) throw new Error();
+        const bytes = object(oid, 'blob');
+        total += bytes.length;
+        if (total > 8 * 1024 * 1024) throw new Error();
+        locks.push({ name, oid, kind: name === 'generated.SHA256SUMS' ? 'generated'
+          : expected.has(name) ? 'profile' : 'unexpected', entries: parseLock(bytes) });
+      }
+      offset = end + 1;
+    }
+    locks.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    const present = new Set(locks.map(({ name }) => name));
+    return { baseline, locks, missing: [...expected].filter((name) => !present.has(name)).sort() };
   } catch {
-    throw new Error('Unable to capture legacy baseline');
+    throw new Error(includeLocks ? 'Unable to capture legacy locks' : 'Unable to capture legacy baseline');
+  }
+}
+
+/** Capture baseline evidence without inspecting vendor locks. */
+export function captureLegacy(root, commit) {
+  return capture(root, commit, false);
+}
+
+/** Inventory direct lock blobs at the same pinned baseline. */
+export function captureLegacyLocks(root, commit) {
+  return capture(root, commit, true);
+}
+
+function parseLock(bytes) {
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    if (!text || text.startsWith('\uFEFF') || /[\x00-\x09\x0b-\x1f\x7f]/.test(text)) return null;
+    const lines = (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n');
+    const seen = new Set();
+    const entries = [];
+    for (const line of lines) {
+      // sync.mjs SUMS_RE and safeRel, with the additional .git segment exclusion.
+      const match = /^([0-9a-f]{64}) {2}(\S(?:.*\S)?)$/.exec(line);
+      if (!match) return null;
+      const [, sha256, path] = match;
+      if (path.startsWith('/') || path.includes('\\') || /^[A-Za-z]:/.test(path) ||
+          path.split('/').some((part) => part === '' || part === '.' || part === '..' || /^[.]git$/i.test(part)) ||
+          seen.has(path)) return null;
+      seen.add(path);
+      entries.push({ path, sha256 });
+    }
+    return entries;
+  } catch {
+    return null;
   }
 }
