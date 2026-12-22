@@ -348,11 +348,15 @@ function evidenceReader(read, rootTree) {
     return result;
   };
   const evidence = (path, suites) => {
-    const result = { status: 'missing', oid: null, sha256: null, text: null };
+    const result = suites === 'custom'
+      ? { status: 'missing', mode: null, oid: null, sha256: null, bytes: null }
+      : { status: 'missing', oid: null, sha256: null, text: null };
     let tree = rootTree;
     const parts = path.split('/');
     for (let i = 0; i < parts.length; i++) {
-      const entry = entries(tree).find(({ name }) => name.equals(Buffer.from(parts[i])));
+      const matches = entries(tree).filter(({ name }) => name.equals(Buffer.from(parts[i])));
+      if (matches.length > 1) throw new Error();
+      const entry = matches[0];
       if (!entry) return result;
       if (i < parts.length - 1) {
         if (entry.mode !== '040000' || entry.type !== 'tree') {
@@ -375,6 +379,12 @@ function evidenceReader(read, rootTree) {
       const bytes = output.subarray(newline + 1, -1);
       result.oid = entry.oid;
       result.sha256 = createHash('sha256').update(bytes).digest('hex');
+      if (suites === 'custom') {
+        result.status = 'present';
+        result.mode = entry.mode;
+        result.bytes = Buffer.from(bytes);
+        return result;
+      }
       result.status = 'malformed';
       try {
         result.text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -397,6 +407,10 @@ function evidenceReader(read, rootTree) {
 
 /** Fixed private guidance inventory; presence implies neither use nor authority. */
 export function captureLegacyGuidance(root, commit) {
+  return captureGuidance(root, commit);
+}
+
+function captureGuidance(root, commit, finish) {
   try {
     return captureCi(root, commit, (ci, gitRead, rootTree) => {
       let calls = 0;
@@ -412,10 +426,49 @@ export function captureLegacyGuidance(root, commit) {
         '.github/PULL_REQUEST_TEMPLATE.md', 'PULL_REQUEST_TEMPLATE.md',
         'docs/PULL_REQUEST_TEMPLATE.md',
       ].map((path) => ({ path, ...evidence(path, 'guidance') }));
-      return { ci, files };
+      const guidance = { ci, files };
+      return finish ? finish(guidance, gitRead, rootTree) : guidance;
     });
   } catch {
     throw new Error('Unable to capture legacy guidance');
+  }
+}
+
+/** Capture only explicitly named private custom files, without executing them. */
+export function captureLegacyCustom(root, commit, paths) {
+  try {
+    if (!Array.isArray(paths) || paths.length > 16) throw new Error();
+    const snapshot = [];
+    for (let i = 0; i < paths.length; i++) {
+      if (!Object.hasOwn(paths, i)) throw new Error();
+      const path = paths[i];
+      if (typeof path !== 'string') throw new Error();
+      const parts = path.split('/');
+      if (parts.length > 4 || parts.some((part) =>
+        !/^[A-Za-z0-9._-]{1,100}(?![\s\S])/.test(part) ||
+        part === '.' || part === '..' || part.endsWith('.') || /^\.git$/i.test(part))) throw new Error();
+      snapshot.push(path);
+    }
+    if (new Set(snapshot).size !== snapshot.length) throw new Error();
+    snapshot.sort();
+    return captureGuidance(root, commit, (guidance, gitRead, rootTree) => {
+      let calls = 0;
+      let total = 0;
+      const read = (args, input) => {
+        if (++calls > 65) throw new Error();
+        return gitRead(args, input);
+      };
+      const evidence = evidenceReader(read, rootTree);
+      const files = snapshot.map((path) => {
+        const record = { path, ...evidence(path, 'custom') };
+        total += record.bytes?.length ?? 0;
+        if (total > 8388608) throw new Error();
+        return record;
+      });
+      return { guidance, files };
+    });
+  } catch {
+    throw new Error('Unable to capture legacy custom files');
   }
 }
 
