@@ -134,6 +134,13 @@ test(
     assert.equal(call('status', ...args).attempt.phase, 'complete');
     assert.equal(call('run', ...args).reused, true);
     assert.equal(call('verify', ...args).evidence.verdict, 'pass');
+    if (process.platform === 'win32') {
+      const minimal = Object.fromEntries(
+        Object.entries(env).filter(([k]) => /^(systemroot|path|temp|tmp|builder_config_dir)$/i.test(k)),
+      );
+      const verified = JSON.parse(run(bin, ['verify', ...args], { env: minimal }));
+      assert.equal(verified.evidence.verdict, 'pass');
+    }
     // This source succeeds directly, but the fixture observer explicitly rejects it.
     write('suite.js', 'process.exit(0)\n');
     commit('red');

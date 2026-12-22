@@ -52,7 +52,7 @@ func describe(provider bool) object {
 		}
 		list = append(list, object{"name": name, "description": verbs[name], "effect": effect, "output": "json", "args": args})
 	}
-	return object{"name": "builder", "protocol_version": "2.0", "kind": "static", "version": "0.1.0", "verbs": list, "extensions": []string{}, "magic": []string{}, "requires": []string{"network:*"}}
+	return object{"name": "builder", "protocol_version": "2.0", "kind": "static", "version": "0.1.1", "verbs": list, "extensions": []string{}, "magic": []string{}, "requires": []string{"network:*"}}
 }
 
 type request struct {
@@ -109,7 +109,7 @@ func invoke(r request) (any, error) {
 		return describe(true), nil
 	}
 	if r.Method == "version" && len(r.Params) == 0 {
-		return object{"name": "builder", "version": "0.1.0"}, nil
+		return object{"name": "builder", "version": "0.1.1"}, nil
 	}
 	if _, ok := verbs[r.Method]; !ok {
 		return nil, errors.New("unknown method; use describe")

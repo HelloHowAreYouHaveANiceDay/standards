@@ -31,6 +31,12 @@ const host = {
   GIT_CONFIG_KEY_0: 'core.hooksPath',
   GIT_CONFIG_VALUE_0: path.join(dir, 'no-hooks'),
 };
+// Native Windows OpenSSH needs ProgramData even for offline -Y verify.
+// Minimal process hosts can omit it. Keep the fallback controller-only.
+if (platform === 'windows' && !process.env.ProgramData && process.env.SystemRoot) {
+  const data = join(path.parse(process.env.SystemRoot).root, 'ProgramData');
+  if (fs.statSync(data, { throwIfNoEntry: false })?.isDirectory()) host.ProgramData = data;
+}
 function spawn(bin, argv, cwd, env = host, timeout = 120000) {
   return spawnSync(bin, argv, {
     cwd,
@@ -369,7 +375,7 @@ function build(c, root) {
   const sig = spawnSync(
     'ssh-keygen',
     ['-Y', 'verify', '-f', allow, '-I', signer, '-n', 'ci-result@hhay', '-s', record + '.sig'],
-    { cwd: root, input: fs.readFileSync(record), windowsHide: true },
+    { cwd: root, env: host, input: fs.readFileSync(record), windowsHide: true },
   );
   check(sig.status === 0, 'Signature not accepted by protected signer policy');
   current();
@@ -421,8 +427,8 @@ function main() {
     const tools = [
       'git',
       'node',
+      'ssh-keygen',
       ...(!c.mirror ? ['gh'] : []),
-      ...(c.mode === 'signed' ? ['ssh-keygen'] : []),
     ];
     const missing = tools.filter(
       (t) => spawn(t, t === 'ssh-keygen' ? ['-?'] : ['--version'], os.tmpdir()).error,

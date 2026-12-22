@@ -3,8 +3,8 @@
 Run one pull request on the current OS, independently of any Factory line, agent,
 service or issue workflow. The binary contains a Go CLI and JSON-RPC driver plus
 the JavaScript controller. Node 20+, Git and an authenticated GitHub CLI are
-runtime prerequisites. Signing also needs OpenSSH and a qualified isolation
-executor. There is no background queue. The caller supervises the process.
+runtime prerequisites. Verification requires OpenSSH. Signing also requires a qualified
+isolation executor. There is no background queue. The caller supervises the process.
 
 ## Build and inspect
 
