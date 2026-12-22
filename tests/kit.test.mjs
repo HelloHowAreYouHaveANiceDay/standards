@@ -131,6 +131,8 @@ test('append-only: adding a version dir and editing CHANGELOG passes', () => {
   fs.mkdirSync(path.join(dir, 'profiles/x/1.1.0'));
   fs.writeFileSync(path.join(dir, 'profiles/x/1.1.0/a.txt'), 'b\n');
   fs.appendFileSync(path.join(dir, 'profiles/x/CHANGELOG.md'), '## 1.1.0\n');
+  fs.writeFileSync(path.join(dir, 'profiles/x/VERSIONS'), '1.0.0\n1.1.0\n');
+  fs.writeFileSync(path.join(dir, 'README.md'), 'unrelated\n');
   git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'v1.1');
   const r = ao(dir);
   assert.equal(r.code, 0, r.out);
@@ -166,6 +168,73 @@ test('append-only: editing profiles/ci-local/1.4.0/x (or any released ci-local d
   const r = ao(dir);
   assert.equal(r.code, 1);
   assert.match(r.out, /M\s+profiles\/ci-local\/1\.4\.0\/x/);
+});
+
+test('append-only: adding a file to an existing release fails, including unusual names', () => {
+  const dir = appendOnlyRepo();
+  fs.writeFileSync(path.join(dir, 'profiles/x/1.0.0/extra\tline\n.txt'), 'new\n');
+  git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'add file');
+  const r = ao(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^  profiles\/x\/1\.0\.0$/m);
+});
+
+for (const [label, mode] of [['executable bit', '100755'], ['symlink type', '120000']]) {
+  test(`append-only: changing a committed file's ${label} fails`, () => {
+    const dir = appendOnlyRepo();
+    const file = 'profiles/x/1.0.0/a.txt';
+    const blob = git(dir, 'rev-parse', `HEAD:${file}`);
+    git(dir, 'update-index', '--cacheinfo', `${mode},${blob},${file}`);
+    git(dir, 'commit', '-q', '-m', label);
+    const r = ao(dir);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^  profiles\/x\/1\.0\.0$/m);
+  });
+}
+
+test('append-only: deleting or replacing a whole release tree fails', () => {
+  for (const replace of [false, true]) {
+    const dir = appendOnlyRepo();
+    git(dir, 'rm', '-r', 'profiles/x/1.0.0');
+    if (replace) {
+      fs.writeFileSync(path.join(dir, 'profiles/x/1.0.0'), 'replacement\n');
+      git(dir, 'add', '-A');
+    }
+    git(dir, 'commit', '-q', '-m', 'remove tree');
+    const r = ao(dir);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^  profiles\/x\/1\.0\.0$/m);
+    assert.match(r.out, /D\s+profiles\/x\/1\.0\.0\/a\.txt/);
+  }
+});
+
+test('append-only: working tree and index edits are ignored', () => {
+  const dir = appendOnlyRepo();
+  fs.appendFileSync(path.join(dir, 'profiles/x/1.0.0/a.txt'), 'staged\n');
+  git(dir, 'add', '-A');
+  fs.rmSync(path.join(dir, 'profiles/x/1.0.0/a.txt'));
+  assert.equal(ao(dir).code, 0);
+});
+
+test('append-only: compares against the merge base, not the base ref tip', () => {
+  const dir = appendOnlyRepo();
+  git(dir, 'checkout', '-q', 'main');
+  fs.appendFileSync(path.join(dir, 'profiles/x/1.0.0/a.txt'), 'base advanced\n');
+  git(dir, 'commit', '-q', '-am', 'advance main');
+  git(dir, 'checkout', '-q', 'pr');
+  assert.equal(ao(dir).code, 0);
+});
+
+test('append-only: unresolved refs and missing merge bases fail with a diagnostic', () => {
+  const dir = appendOnlyRepo();
+  let r = node([APPEND_ONLY, 'missing-ref'], { cwd: dir });
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /append-only: git merge-base .*failed/);
+  git(dir, 'checkout', '-q', '--orphan', 'unrelated');
+  git(dir, 'commit', '-q', '-m', 'unrelated root');
+  r = ao(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /append-only: git merge-base .*failed/);
 });
 
 test('append-only: this branch leaves every released dir untouched vs origin/main (skipped where there is no origin/main)', () => {
