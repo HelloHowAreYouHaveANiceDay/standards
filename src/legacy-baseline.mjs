@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { accessSync, constants, lstatSync, realpathSync } from 'node:fs';
 import { delimiter, isAbsolute, join, relative } from 'node:path';
 import { TextDecoder } from 'node:util';
+import { validateManifest, lintSigners } from '../profiles/ci-local/1.8.0/.standards/ci-local/ci.mjs';
 import { planLegacy } from './legacy-plan.mjs';
 
 const oidPattern = /^[0-9a-f]{40}(?![\s\S])/;
@@ -180,6 +181,10 @@ function parseLock(bytes) {
 
 /** Compare lock evidence with raw payloads in the same immutable commit. */
 export function compareLegacyPayload(root, commit) {
+  return comparePayload(root, commit);
+}
+
+function comparePayload(root, commit, finish) {
   try {
     return capture(root, commit, true, (inventory, gitRead, rootTree) => {
       let calls = 0;
@@ -290,9 +295,90 @@ export function compareLegacyPayload(root, commit) {
           if (offset !== output.length) throw new Error();
         }
       }
-      return { inventory, claims, unclaimed: unclaimed.sort() };
+      const payload = { inventory, claims, unclaimed: unclaimed.sort() };
+      return finish ? finish(payload, gitRead, rootTree) : payload;
     });
   } catch {
     throw new Error('Unable to compare legacy payload');
+  }
+}
+
+/** Inventory declarations only; no execution, authorization or trust inference. */
+export function captureLegacyCi(root, commit) {
+  try {
+    return comparePayload(root, commit, (payload, gitRead, rootTree) => {
+      let calls = 0;
+      const read = (args, input) => {
+        if (++calls > 12) throw new Error();
+        return gitRead(args, input);
+      };
+      const trees = new Map();
+      const entries = (oid) => {
+        if (trees.has(oid)) return trees.get(oid);
+        const bytes = read(['ls-tree', '-z', oid]);
+        const result = [];
+        let offset = 0;
+        while (offset < bytes.length) {
+          const end = bytes.indexOf(0, offset);
+          const tab = bytes.indexOf(9, offset);
+          if (end < 0 || tab < offset || tab > end) throw new Error();
+          const header = /^(\d{6}) (blob|tree|commit) ([0-9a-f]{40})$/.exec(bytes.subarray(offset, tab).toString('ascii'));
+          const name = bytes.subarray(tab + 1, end);
+          if (!header || !name.length || name.includes(47)) throw new Error();
+          result.push({ mode: header[1], type: header[2], oid: header[3], name });
+          offset = end + 1;
+        }
+        trees.set(oid, result);
+        return result;
+      };
+      const evidence = (path, suites) => {
+        const result = { status: 'missing', oid: null, sha256: null, text: null };
+        let tree = rootTree;
+        const parts = path.split('/');
+        for (let i = 0; i < parts.length; i++) {
+          const entry = entries(tree).find(({ name }) => name.equals(Buffer.from(parts[i])));
+          if (!entry) return result;
+          if (i < parts.length - 1) {
+            if (entry.mode !== '040000' || entry.type !== 'tree') {
+              result.status = 'wrong-type';
+              return result;
+            }
+            tree = entry.oid;
+            continue;
+          }
+          if (!['100644', '100755'].includes(entry.mode) || entry.type !== 'blob') {
+            result.status = 'wrong-type';
+            return result;
+          }
+          const output = read(['cat-file', '--batch'], entry.oid + '\n');
+          const newline = output.indexOf(10);
+          const header = /^([0-9a-f]{40}) blob (0|[1-9][0-9]*)$/.exec(output.subarray(0, newline).toString('ascii'));
+          if (newline < 0 || !header || header[1] !== entry.oid) throw new Error();
+          const size = Number(header[2]);
+          if (output.length !== newline + 1 + size + 1 || output.at(-1) !== 10) throw new Error();
+          const bytes = output.subarray(newline + 1, -1);
+          result.oid = entry.oid;
+          result.sha256 = createHash('sha256').update(bytes).digest('hex');
+          result.status = 'malformed';
+          try {
+            result.text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+            if (result.text.startsWith('\uFEFF') || result.text.includes('\0')) return result;
+            if (suites) {
+              const manifest = parseManifest(bytes);
+              if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest) ||
+                  typeof manifest.schema !== 'string') return result;
+              if (manifest.schema !== 'ci-local/1') result.status = 'unsupported';
+              else if (validateManifest(manifest).length === 0) result.status = 'declared';
+            } else if (result.text.split(/\r?\n/).some((line) => line.trim() && !line.trim().startsWith('#')) &&
+                lintSigners(result.text).length === 0) result.status = 'declared';
+          } catch { /* Invalid text or lint findings remain private malformed evidence. */ }
+          return result;
+        }
+      };
+      return { payload, suites: evidence('ci/suites.json', true),
+        signers: evidence('.standards/ci-local/allowed_signers.org', false) };
+    });
+  } catch {
+    throw new Error('Unable to capture legacy CI');
   }
 }
