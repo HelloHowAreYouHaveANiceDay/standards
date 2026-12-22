@@ -172,8 +172,19 @@ test('append-only: editing profiles/ci-local/1.4.0/x (or any released ci-local d
 
 test('append-only: adding a file to an existing release fails, including unusual names', () => {
   const dir = appendOnlyRepo();
-  fs.writeFileSync(path.join(dir, 'profiles/x/1.0.0/extra\tline\n.txt'), 'new\n');
-  git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'add file');
+  // Build the tree directly. Windows cannot represent this filename even in its Git index.
+  const tree = input => {
+    const result = run('git', ['mktree', '-z'], { cwd: dir, input });
+    assert.equal(result.code, 0, result.out);
+    return result.stdout.trim();
+  };
+  const blob = git(dir, 'rev-parse', 'HEAD:profiles/x/1.0.0/a.txt');
+  const log = git(dir, 'rev-parse', 'HEAD:profiles/x/CHANGELOG.md');
+  const release = tree(`100644 blob ${blob}\ta.txt\0` + `100644 blob ${blob}\textra\tline\n.txt\0`);
+  const profile = tree(`040000 tree ${release}\t1.0.0\0` + `100644 blob ${log}\tCHANGELOG.md\0`);
+  const profiles = tree(`040000 tree ${profile}\tx\0`);
+  const root = tree(`040000 tree ${profiles}\tprofiles\0`);
+  git(dir, 'update-ref', 'HEAD', git(dir, 'commit-tree', root, '-p', 'HEAD', '-m', 'add file'));
   const r = ao(dir);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /^  profiles\/x\/1\.0\.0$/m);

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, lstatSync, realpathSync } from 'node:fs';
-import { delimiter, isAbsolute, join, relative } from 'node:path';
+import { delimiter, isAbsolute, join, relative, sep } from 'node:path';
 import { TextDecoder } from 'node:util';
 import { validateManifest, lintSigners } from '../profiles/ci-local/1.8.0/.standards/ci-local/ci.mjs';
 import { planLegacy } from './legacy-plan.mjs';
@@ -51,9 +51,9 @@ function capture(root, commit, includeLocks, compare) {
     for (const directory of (process.env.PATH ?? '').split(delimiter)) {
       if (!isAbsolute(directory)) continue;
       try {
-        const candidate = realpathSync(join(directory, 'git'));
+        const candidate = realpathSync(join(directory, process.platform === 'win32' ? 'git.exe' : 'git'));
         const rel = relative(canonicalRoot, candidate);
-        if (rel === '' || (!rel.startsWith('..' + '/') && rel !== '..' && !isAbsolute(rel))) continue;
+        if (rel === '' || (!rel.startsWith('..' + sep) && rel !== '..' && !isAbsolute(rel))) continue;
         accessSync(candidate, constants.X_OK);
         git = candidate;
         break;

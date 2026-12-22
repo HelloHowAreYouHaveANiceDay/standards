@@ -199,7 +199,7 @@ test('tags are not peeled, .git links are rejected, and missing root trees fail'
   sanitized(() => captureLegacy(f.root, tag));
   const linkedRoot = join(f.root, 'linked');
   mkdirSync(linkedRoot);
-  symlinkSync(join(f.root, '.git'), join(linkedRoot, '.git'), 'dir');
+  symlinkSync(join(f.root, '.git'), join(linkedRoot, '.git'), process.platform === 'win32' ? 'junction' : 'dir');
   sanitized(() => captureLegacy(linkedRoot, baseline.commit));
   const tree = f.git(['show', '-s', '--format=%T', baseline.commit]);
   rmSync(join(f.root, '.git', 'objects', tree.slice(0, 2), tree.slice(2)));
