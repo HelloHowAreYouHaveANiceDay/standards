@@ -5,6 +5,10 @@ The kit knows no followers and runs nothing in their CI. Each follower declares 
 `sync.mjs` vendors byte copies plus a sha256 lock, and the follower's CI runs the vendored, zero-dependency
 `node .standards/check.mjs`.
 
+The [standalone native builder](builder/README.md) is a separate host tool.
+It consumes released CI policy and can also run as a BIM CLI driver.
+Profile sync never installs it into follower repositories.
+
 ## Layout
 
 ```

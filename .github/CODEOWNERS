@@ -12,3 +12,5 @@ migrations/          @HelloHowAreYouHaveANiceDay
 # release profiles (trust gate v3): profile dirs are owner-reviewed
 /profiles/ci-local/     @HelloHowAreYouHaveANiceDay
 /profiles/repo-gate/    @HelloHowAreYouHaveANiceDay
+# The native CI controller can publish signed evidence.
+/builder/               @HelloHowAreYouHaveANiceDay
