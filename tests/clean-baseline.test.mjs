@@ -42,11 +42,11 @@ test('pristine branch, detached HEAD and empty tree succeed without changing ind
     const f = fixture(t, empty);
     const index = readFileSync(join(f.root, '.git', 'index'));
     assert.equal(requireCleanBaseline(f.root, f.commit), true);
+    assert.deepEqual(readFileSync(join(f.root, '.git', 'index')), index);
     f.git(['checkout', '--quiet', '--detach', f.commit]);
     const detachedIndex = readFileSync(join(f.root, '.git', 'index'));
     assert.equal(requireCleanBaseline(f.root, f.commit), true);
     assert.deepEqual(readFileSync(join(f.root, '.git', 'index')), detachedIndex);
-    assert.deepEqual(detachedIndex, index);
   }
 });
 
@@ -77,9 +77,9 @@ for (const kind of ['staged', 'unstaged', 'untracked', 'ignored', 'assume-unchan
   });
 }
 
-test('tracked names with whitespace and non-UTF-8 bytes remain opaque', (t) => {
+test('tracked names with whitespace and Unicode remain opaque', (t) => {
   const f = fixture(t);
-  const path = Buffer.concat([Buffer.from(f.root + '/PRIVATE \n\t'), Buffer.from([255])]);
+  const path = join(f.root, 'PRIVATE \n\t雪');
   writeFileSync(path, 'content');
   f.git(['add', '--all']);
   const commit = f.git(['commit-tree', f.git(['write-tree']), '-p', f.commit], 'opaque\n');
@@ -87,6 +87,21 @@ test('tracked names with whitespace and non-UTF-8 bytes remain opaque', (t) => {
   assert.equal(requireCleanBaseline(f.root, commit), true);
   writeFileSync(path, 'changed');
   refused(() => requireCleanBaseline(f.root, commit));
+});
+
+test('non-UTF-8 index paths are rejected as missing without changing index bytes', (t) => {
+  const f = fixture(t);
+  // Git stores opaque path bytes even on filesystems that cannot create them.
+  const blob = f.git(['hash-object', '-w', '--stdin'], 'content');
+  const name = Buffer.concat([Buffer.from('PRIVATE \n\t'), Buffer.from([255])]);
+  f.git(['update-index', '-z', '--index-info'], Buffer.concat([
+    Buffer.from(`100644 ${blob}\t`), name, Buffer.from([0]),
+  ]));
+  const commit = f.git(['commit-tree', f.git(['write-tree']), '-p', f.commit], 'opaque\n');
+  f.git(['update-ref', 'HEAD', commit]);
+  const index = readFileSync(join(f.root, '.git', 'index'));
+  refused(() => requireCleanBaseline(f.root, commit));
+  assert.deepEqual(readFileSync(join(f.root, '.git', 'index')), index);
 });
 
 test('invalid roots, commits and reader failures yield fresh redacted errors', (t) => {
