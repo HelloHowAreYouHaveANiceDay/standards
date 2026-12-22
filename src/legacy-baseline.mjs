@@ -418,3 +418,38 @@ export function captureLegacyGuidance(root, commit) {
     throw new Error('Unable to capture legacy guidance');
   }
 }
+
+/** Public discrepancy codes only; every baseline still needs manual review. */
+export function summarizeLegacy(root, commit) {
+  try {
+    const { ci, files } = captureLegacyGuidance(root, commit);
+    const { payload } = ci;
+    const { inventory } = payload;
+    const { baseline } = inventory;
+    const reasons = new Set([
+      'live-rules-unverified', 'custom-config-unverified', 'release-unverified',
+    ]);
+    if (baseline.manifestOid === null) reasons.add('manifest-missing');
+    if (baseline.vendorOid === null) reasons.add('vendor-missing');
+    if (baseline.plan.status === 'review') reasons.add('mapping-review');
+    if (inventory.missing.length) reasons.add('lock-missing');
+    for (const lock of inventory.locks) {
+      if (lock.kind === 'unexpected') reasons.add('lock-unexpected');
+      if (lock.entries === null) reasons.add('lock-malformed');
+    }
+    for (const claim of payload.claims) {
+      if (claim.conflict) reasons.add('payload-conflict');
+      if (claim.status !== 'match') reasons.add(`payload-${claim.status}`);
+    }
+    if (payload.unclaimed.length) reasons.add('payload-unclaimed');
+    for (const name of ['suites', 'signers']) {
+      if (ci[name].status !== 'declared') reasons.add(`${name}-${ci[name].status}`);
+    }
+    for (const file of files) {
+      if (file.status !== 'present') reasons.add(`guidance-${file.status}`);
+    }
+    return { status: 'review', reasons: [...reasons].sort() };
+  } catch {
+    throw new Error('Unable to summarize legacy baseline');
+  }
+}
