@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { fixtureGit, fixtureBlob } from './legacy-fixture-git.mjs';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { captureLegacyGuidance, summarizeLegacy } from '../src/legacy-baseline.mjs';
@@ -25,13 +25,9 @@ function fixture(t) {
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
     GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
     GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' };
-  const git = (args, input) => {
-    const result = spawnSync('git', args, { cwd: root, env, input, encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout.trimEnd();
-  };
+  const git = (args, input) => fixtureGit(args, { cwd: root, env, input, encoding: 'utf8' });
   git(['init', '--quiet', '--object-format=sha1']);
-  const blob = (value) => git(['hash-object', '-w', '--stdin'], value);
+  const blob = (value) => fixtureBlob(root, git, value);
   const pin = (records) => {
     const top = new Map();
     for (const [path, value, mode = '100644'] of records) {
