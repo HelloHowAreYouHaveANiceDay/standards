@@ -1,0 +1,17 @@
+import { compareSuite } from './compare-suite.mjs';
+import { compareSigners } from './compare-signers.mjs';
+import { checkPreservation } from './check-preservation.mjs';
+
+/** Check all pinned staging evidence without applying changes or deciding cutover. */
+export function checkStaged(root, beforeCommit, afterCommit, paths) {
+  try {
+    const suite = compareSuite(root, beforeCommit, afterCommit);
+    const signers = compareSigners(root, beforeCommit, afterCommit);
+    const preservation = checkPreservation(root, beforeCommit, afterCommit, paths);
+    const status = suite.status === 'matched' && signers.status === 'unchanged'
+      && preservation.status === 'preserved' ? 'matched' : 'review';
+    return { status, suite, signers, preservation };
+  } catch {
+    throw new Error('Unable to check staged preservation');
+  }
+}
