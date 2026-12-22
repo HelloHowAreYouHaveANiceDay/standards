@@ -58,8 +58,9 @@ test('pinned raw bytes, sorted case distinctions, independent buffers and no wri
   const f = fixture(t);
   const values = { wrapper: Buffer.from([255, 0, 239, 187, 191, 13, 10]),
     Config: Buffer.from(''), config: Buffer.from('\uFEFFa\r\n'), 'AGENTS.md': Buffer.from('guidance') };
-  const commit = f.make([], {}, Object.entries(values).map(([path, bytes]) =>
-    [path, f.blob(bytes), path === 'wrapper' ? '100755' : '100644']));
+  const oids = Object.fromEntries(Object.entries(values).map(([path, bytes]) => [path, f.blob(bytes)]));
+  const commit = f.make([], {}, Object.keys(values).map((path) =>
+    [path, oids[path], path === 'wrapper' ? '100755' : '100644']));
   const paths = ['wrapper', 'config', 'Config', 'AGENTS.md'];
   const original = [...paths];
   f.git(['update-ref', 'HEAD', f.make()]);
@@ -70,7 +71,7 @@ test('pinned raw bytes, sorted case distinctions, independent buffers and no wri
   assert.deepEqual(result.guidance, captureLegacyGuidance(f.root, commit));
   assert.deepEqual(paths, original);
   assert.deepEqual(result.files, [...paths].sort().map((path) => ({ path, status: 'present',
-    mode: path === 'wrapper' ? '100755' : '100644', oid: f.blob(values[path]),
+    mode: path === 'wrapper' ? '100755' : '100644', oid: oids[path],
     sha256: sha(values[path]), bytes: values[path] })));
   result.files.at(-1).bytes.fill(0);
   assert.deepEqual(captureLegacyCustom(f.root, commit, ['wrapper']).files[0].bytes, values.wrapper);
@@ -80,12 +81,17 @@ test('pinned raw bytes, sorted case distinctions, independent buffers and no wri
 test('missing components, prefix pairs, regular and nonregular ancestors and leaves', (t) => {
   const f = fixture(t);
   const seed = f.make();
-  const directory = f.tree([['leaf', f.blob('bytes')]]);
+  const leafOid = f.blob('bytes');
+  const directory = f.tree([['leaf', leafOid]]);
   const commit = f.make([], {}, [ ['dir', directory, '040000', 'tree'],
     ['file', f.blob('regular')], ['link', f.blob('dir'), '120000'], ['sub', seed, '160000', 'commit'] ]);
-  const paths = ['absent/leaf', 'dir/absent', 'dir', 'file/child', 'link/leaf', 'link', 'sub', 'sub/leaf'];
+  const paths = ['absent/leaf', 'dir/absent', 'dir', 'dir/leaf', 'file/child', 'link/leaf', 'link', 'sub', 'sub/leaf'];
   assert.deepEqual(captureLegacyCustom(f.root, commit, paths).files,
-    [...paths].sort().map((path) => empty(path, path.includes('absent') ? 'missing' : 'wrong-type')));
+    [...paths].sort().map((path) => path === 'dir/leaf'
+      ? { path, status: 'present', mode: '100644', oid: leafOid, sha256: sha(Buffer.from('bytes')), bytes: Buffer.from('bytes') }
+      : empty(path, path.includes('absent') ? 'missing' : 'wrong-type')));
+  assert.deepEqual(captureLegacyCustom(f.root, commit, ['Dir/leaf', 'dir/Leaf']).files,
+    ['Dir/leaf', 'dir/Leaf'].map((path) => empty(path)));
   assert.equal(captureLegacyCustom(f.root, commit, ['dir/leaf']).files[0].status, 'present');
 });
 test('invalid lists and exact path grammar fail generically', (t) => {
