@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, lstatSync, realpathSync } from 'node:fs';
 import { delimiter, isAbsolute, join, relative } from 'node:path';
@@ -35,7 +36,7 @@ function parseManifest(bytes) {
 }
 
 /** Capture internal legacy evidence from one immutable SHA-1 commit. */
-function capture(root, commit, includeLocks) {
+function capture(root, commit, includeLocks, compare) {
   try {
     if (typeof root !== 'string' || !isAbsolute(root) ||
         typeof commit !== 'string' || !oidPattern.test(commit)) throw new Error();
@@ -136,7 +137,8 @@ function capture(root, commit, includeLocks) {
     }
     locks.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     const present = new Set(locks.map(({ name }) => name));
-    return { baseline, locks, missing: [...expected].filter((name) => !present.has(name)).sort() };
+    const inventory = { baseline, locks, missing: [...expected].filter((name) => !present.has(name)).sort() };
+    return compare ? compare(inventory, read, tree) : inventory;
   } catch {
     throw new Error(includeLocks ? 'Unable to capture legacy locks' : 'Unable to capture legacy baseline');
   }
@@ -173,5 +175,124 @@ function parseLock(bytes) {
     return entries;
   } catch {
     return null;
+  }
+}
+
+/** Compare lock evidence with raw payloads in the same immutable commit. */
+export function compareLegacyPayload(root, commit) {
+  try {
+    return capture(root, commit, true, (inventory, gitRead, rootTree) => {
+      let calls = 0;
+      const read = (args, input) => {
+        if (++calls > 256) throw new Error();
+        return gitRead(args, input);
+      };
+      const owners = new Map();
+      for (const lock of inventory.locks) {
+        for (const entry of lock.entries ?? []) {
+          if (!owners.has(entry.path)) owners.set(entry.path, []);
+          owners.get(entry.path).push({ name: lock.name, hash: entry.sha256 });
+        }
+      }
+      if (owners.size > 1024) throw new Error();
+      const trees = new Map();
+      const treeEntries = (oid) => {
+        if (trees.has(oid)) return trees.get(oid);
+        const bytes = read(['ls-tree', '-z', oid]);
+        const entries = [];
+        let offset = 0;
+        while (offset < bytes.length) {
+          const end = bytes.indexOf(0, offset);
+          const tab = bytes.indexOf(9, offset);
+          if (end < 0 || tab < offset || tab > end) throw new Error();
+          const header = /^(\d{6}) (blob|tree|commit) ([0-9a-f]{40})$/.exec(bytes.subarray(offset, tab).toString('ascii'));
+          const name = bytes.subarray(tab + 1, end);
+          if (!header || !name.length || name.includes(47)) throw new Error();
+          entries.push({ mode: header[1], type: header[2], oid: header[3], name });
+          offset = end + 1;
+        }
+        trees.set(oid, entries);
+        return entries;
+      };
+      const isTree = (entry) => entry.mode === '040000' && entry.type === 'tree';
+      const isRegular = (entry) => ['100644', '100755'].includes(entry.mode) && entry.type === 'blob';
+      const excluded = new Set(inventory.locks.map(({ name }) => '.standards/' + name));
+      const unclaimed = [];
+      let leaves = 0;
+      const pending = inventory.baseline.vendorOid ? [[inventory.baseline.vendorOid, '.standards/']] : [];
+      while (pending.length) {
+        const [oid, prefix] = pending.pop();
+        for (const entry of treeEntries(oid)) {
+          const name = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(entry.name);
+          const path = prefix + name;
+          if (isTree(entry)) pending.push([entry.oid, path + '/']);
+          else {
+            if (++leaves > 4096) throw new Error();
+            if (!owners.has(path) && !excluded.has(path)) unclaimed.push(path);
+          }
+        }
+      }
+      const regular = [];
+      const claims = [...owners.keys()].sort().map((path) => {
+        const claiming = owners.get(path);
+        const claim = { path, locks: claiming.map(({ name }) => name).sort(),
+          conflict: claiming.length > 1, status: 'missing', sha256: null };
+        let oid = rootTree;
+        const parts = path.split('/');
+        for (let i = 0; i < parts.length; i++) {
+          const raw = Buffer.from(parts[i], 'utf8');
+          const entry = treeEntries(oid).find(({ name }) => name.equals(raw));
+          if (!entry) break;
+          if (i < parts.length - 1) {
+            if (!isTree(entry)) { claim.status = 'wrong-type'; break; }
+            oid = entry.oid;
+          } else if (!isRegular(entry)) claim.status = 'wrong-type';
+          else regular.push({ claim, oid: entry.oid });
+        }
+        return claim;
+      });
+      if (regular.length) {
+        const sizes = read(['cat-file', '--batch-check'], regular.map(({ oid }) => oid + '\n').join(''))
+          .toString('ascii').split('\n');
+        if (sizes.pop() !== '' || sizes.length !== regular.length) throw new Error();
+        let total = 0;
+        for (let i = 0; i < regular.length; i++) {
+          const match = /^([0-9a-f]{40}) blob (0|[1-9][0-9]*)$/.exec(sizes[i]);
+          if (!match || match[1] !== regular[i].oid) throw new Error();
+          regular[i].size = Number(match[2]);
+          total += regular[i].size;
+          if (!Number.isSafeInteger(total) || total > 32 * 1024 * 1024) throw new Error();
+        }
+        for (let i = 0; i < regular.length;) {
+          const group = [];
+          let length = 0;
+          while (i < regular.length) {
+            const item = regular[i];
+            const framed = item.size + `${item.oid} blob ${item.size}\n`.length + 1;
+            if (framed > limit) throw new Error();
+            if (length + framed > limit) break;
+            length += framed;
+            group.push(item);
+            i++;
+          }
+          const output = read(['cat-file', '--batch'], group.map(({ oid }) => oid + '\n').join(''));
+          let offset = 0;
+          for (const { claim, oid, size } of group) {
+            const header = Buffer.from(`${oid} blob ${size}\n`);
+            if (!output.subarray(offset, offset + header.length).equals(header)) throw new Error();
+            offset += header.length;
+            const bytes = output.subarray(offset, offset + size);
+            offset += size;
+            if (bytes.length !== size || output[offset++] !== 10) throw new Error();
+            claim.sha256 = createHash('sha256').update(bytes).digest('hex');
+            claim.status = owners.get(claim.path).every(({ hash }) => hash === claim.sha256) ? 'match' : 'changed';
+          }
+          if (offset !== output.length) throw new Error();
+        }
+      }
+      return { inventory, claims, unclaimed: unclaimed.sort() };
+    });
+  } catch {
+    throw new Error('Unable to compare legacy payload');
   }
 }
