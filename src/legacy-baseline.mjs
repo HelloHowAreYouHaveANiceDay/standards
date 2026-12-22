@@ -90,7 +90,7 @@ function capture(root, commit, includeLocks, compare, treeOnly = false) {
     let manifestOid = null;
     let vendorOid = null;
     const entries = read(['ls-tree', '-z', tree]);
-    if (treeOnly) return tree;
+    if (treeOnly) return compare ? compare(undefined, read, tree) : tree;
     let start = 0;
     while (start < entries.length) {
       const end = entries.indexOf(0, start);
@@ -154,6 +154,71 @@ export function sameRollbackTree(root, baselineCommit, restoredCommit) {
     return baselineTree === restoredTree;
   } catch {
     throw new Error('Unable to compare rollback trees');
+  }
+}
+
+const scopePath = (path) => typeof path === 'string' && path.split('/').every((part) =>
+  /^[A-Za-z0-9._-]+(?![\s\S])/.test(part) && part !== '.' && part !== '..' && !/^\.git$/i.test(part));
+
+function scopeFields(value, fields) {
+  if (!value || typeof value !== 'object' ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw new Error();
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== fields.length || keys.some((key) =>
+    !fields.includes(key) || !Object.prototype.propertyIsEnumerable.call(value, key))) throw new Error();
+}
+
+/** Compare the complete leaf delta of two pinned trees to an exact reviewed plan. */
+export function matchesStagedScope(root, beforeCommit, afterCommit, plan) {
+  try {
+    if (!Array.isArray(plan)) throw new Error();
+    const expected = new Map();
+    const side = (value) => {
+      if (value === null) return '000000 ' + '0'.repeat(40);
+      scopeFields(value, ['mode', 'oid']);
+      if (typeof value.mode !== 'string' || !['100644', '100755'].includes(value.mode) ||
+          typeof value.oid !== 'string' || !oidPattern.test(value.oid) || /^0+$/.test(value.oid)) throw new Error();
+      return value.mode + ' ' + value.oid;
+    };
+    for (let i = 0; i < plan.length; i++) {
+      if (!Object.hasOwn(plan, i)) throw new Error();
+      const record = plan[i];
+      scopeFields(record, ['path', 'before', 'after']);
+      if (!scopePath(record.path) || expected.has(record.path)) throw new Error();
+      const before = side(record.before);
+      const after = side(record.after);
+      if (before === after) throw new Error();
+      expected.set(record.path, [before, after]);
+    }
+    const afterTree = capture(root, afterCommit, false, undefined, true);
+    return capture(root, beforeCommit, false, (_, read, beforeTree) => {
+      const bytes = read(['diff-tree', '-r', '--raw', '-z', '--no-renames', '--no-ext-diff',
+        '--no-textconv', '--no-abbrev', '--ignore-submodules=none', beforeTree, afterTree, '--']);
+      let offset = 0;
+      let matches = true;
+      const seen = new Set();
+      while (offset < bytes.length) {
+        const end = bytes.indexOf(0, offset);
+        if (end < 0) throw new Error();
+        const header = /^:(\d{6}) (\d{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) ([AMDT])$/.exec(
+          bytes.subarray(offset, end).toString('latin1'));
+        if (!header) throw new Error();
+        offset = end + 1;
+        const pathEnd = bytes.indexOf(0, offset);
+        if (pathEnd < 0 || pathEnd === offset) throw new Error();
+        // Latin-1 preserves every byte; the ASCII grammar rejects high bytes.
+        const path = bytes.subarray(offset, pathEnd).toString('latin1');
+        offset = pathEnd + 1;
+        if (seen.has(path)) throw new Error();
+        seen.add(path);
+        const sides = [header[1] + ' ' + header[3], header[2] + ' ' + header[4]];
+        const planned = expected.get(path);
+        if (!scopePath(path) || !planned || sides.some((value, i) => value !== planned[i])) matches = false;
+      }
+      return matches && seen.size === expected.size;
+    }, true);
+  } catch {
+    throw new Error('Unable to compare staged scope');
   }
 }
 
