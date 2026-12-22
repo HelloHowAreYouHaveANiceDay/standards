@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { fixtureGit, fixtureBlob } from './legacy-fixture-git.mjs';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { captureLegacyCi, compareLegacyPayload } from '../src/legacy-baseline.mjs';
@@ -12,13 +12,9 @@ function fixture(t) {
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))),
     GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
     GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' };
-  const git = (args, input) => {
-    const r = spawnSync('git', args, { cwd: root, env, input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout.trimEnd();
-  };
+  const git = (args, input) => fixtureGit(args, { cwd: root, env, input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   git(['init', '--quiet', '--object-format=sha1']);
-  const blob = (value) => git(['hash-object', '-w', '--stdin'], value);
+  const blob = (value) => fixtureBlob(root, git, value);
   const tree = (entries) => git(['mktree', '-z'], Buffer.concat(entries.flatMap(([name, oid, mode = '100644', type = 'blob']) =>
     [Buffer.from(`${mode} ${type} ${oid}\t`), Buffer.from(name), Buffer.from([0])])));
   const make = (entries = [], profiles = {}, outside = []) => {

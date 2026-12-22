@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { fixtureGit, fixtureBlob } from './legacy-fixture-git.mjs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { captureLegacy } from '../src/legacy-baseline.mjs';
@@ -17,13 +18,9 @@ function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'legacy-baseline-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))), ...identity };
-  const git = (args, input) => {
-    const result = spawnSync('git', args, { cwd: root, env, input, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout.trimEnd();
-  };
+  const git = (args, input) => fixtureGit(args, { cwd: root, env, input, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
   git(['init', '--object-format=sha1', '--quiet']);
-  const blob = (bytes) => git(['hash-object', '-w', '--stdin'], bytes);
+  const blob = (bytes) => fixtureBlob(root, git, bytes);
   const tree = (entries = []) => git(['mktree', '-z'], entries.join('\0') + (entries.length ? '\0' : ''));
   const vendor = tree([`100644 blob ${blob('vendored')}\tci.yml`]);
   const make = (manifest = good, hasVendor = true, extras = []) => {
@@ -207,4 +204,60 @@ test('tags are not peeled, .git links are rejected, and missing root trees fail'
   const tree = f.git(['show', '-s', '--format=%T', baseline.commit]);
   rmSync(join(f.root, '.git', 'objects', tree.slice(0, 2), tree.slice(2)));
   sanitized(() => captureLegacy(f.root, baseline.commit));
+});
+
+test('fixture blobs preserve exact bytes and leave no temporary inputs', (t) => {
+  const f = fixture(t);
+  const before = readdirSync(f.root).sort();
+  const inputs = ['', Buffer.alloc(0), 'UTF-8: café\r\n',
+    Buffer.from([0, 255, 13, 10, 128, 0, 13, 10]), Buffer.alloc(3 * 1024 * 1024 + 7, 0xa5)];
+  for (const input of inputs) {
+    const bytes = Buffer.isBuffer(input) ? input : Buffer.from(input, 'utf8');
+    const expected = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+    assert.equal(f.blob(input), expected);
+    assert.deepEqual(readdirSync(f.root).sort(), before);
+  }
+});
+
+test('fixture blob inputs are unique regular files and clean up on callback failure', (t) => {
+  const f = fixture(t);
+  const sentinel = join(f.root, 'keep');
+  writeFileSync(sentinel, 'untouched');
+  const before = readdirSync(f.root).sort();
+  let outerFile;
+  const result = fixtureBlob(f.root, (...args) => {
+    assert.equal(args.length, 1); // No stdin payload.
+    assert.deepEqual(args[0].slice(0, -1), ['hash-object', '-w', '--no-filters', '--']);
+    outerFile = args[0].at(-1);
+    assert.equal(statSync(outerFile).isFile(), true);
+    assert.deepEqual(readFileSync(outerFile), Buffer.from('outer'));
+    assert.throws(() => fixtureBlob(f.root, (innerArgs) => {
+      const innerFile = innerArgs.at(-1);
+      assert.notEqual(innerFile, outerFile);
+      assert.equal(statSync(innerFile).isFile(), true);
+      throw new Error('controlled callback failure');
+    }, ''), { message: 'controlled callback failure' });
+    assert.deepEqual(readFileSync(outerFile), Buffer.from('outer'));
+    return 'callback result';
+  }, 'outer');
+  assert.equal(result, 'callback result');
+  assert.deepEqual(readdirSync(f.root).sort(), before);
+  assert.equal(readFileSync(sentinel, 'utf8'), 'untouched');
+});
+
+test('fixture Git failures are redacted and remove blob inputs', (t) => {
+  const f = fixture(t);
+  const before = readdirSync(f.root).sort();
+  const redacted = (error) => {
+    assert.equal(Object.getPrototypeOf(error), Error.prototype);
+    assert.equal(error.message, 'Fixture Git failed');
+    assert.deepEqual(Object.getOwnPropertyNames(error).sort(), ['message', 'stack']);
+    assert.equal(error.stack.includes('PRIVATE-fixture-marker'), false);
+    return true;
+  };
+  assert.throws(() => f.git(['PRIVATE-fixture-marker'], 'PRIVATE-fixture-marker'), redacted);
+  assert.throws(() => fixtureBlob(f.root, (args) => fixtureGit(args, {
+    cwd: join(f.root, 'PRIVATE-fixture-marker'), encoding: 'utf8',
+  }), 'PRIVATE-fixture-marker'), redacted);
+  assert.deepEqual(readdirSync(f.root).sort(), before);
 });
