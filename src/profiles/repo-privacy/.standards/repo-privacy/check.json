@@ -1,0 +1,7 @@
+{
+  "profile": "repo-privacy",
+  "version": "0.0.0",
+  "commands": [
+    { "id": "repo-privacy", "tool": "lint", "run": ["node", ".standards/repo-privacy/lint.mjs"] }
+  ]
+}

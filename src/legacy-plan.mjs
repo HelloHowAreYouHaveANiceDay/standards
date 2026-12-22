@@ -1,7 +1,7 @@
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const passthrough = new Set([
   'base', 'repo-gate', 'sdlc-docs', 'ci-local', 'release-local', 'c-base',
-  'pwsh-base', 'python-base', 'ruby-base', 'analytics-web', 'logging',
+  'pwsh-base', 'python-base', 'ruby-base', 'analytics-web', 'logging', 'repo-privacy',
   'firebase-web', 'stripe', 'mcp-connector', 'ui-kit', 'ui-audit', 'cost-table',
 ]);
 const variants = [

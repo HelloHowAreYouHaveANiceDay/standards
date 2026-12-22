@@ -1,0 +1,4 @@
+cef708ed3bddeac65a961388b690325a75253b333e5d9156140dd3d324fe07a3  .standards/repo-privacy/RULES.md
+61314f901cbe7d63bf2590e22eb05a2a73fb1a14a7f7c4e10097264d7b98070b  .standards/repo-privacy/check.json
+39d48fa07aa769199cc73efc79129bf390783380ecff6fc92f2ae1145dbbb8e8  .standards/repo-privacy/lint.mjs
+f6de994ed78dbe15f0f644fc1dc95a6e9c876e9723f2f5760a6411b3e2b9e245  .standards/repo-privacy/private-target.mjs
