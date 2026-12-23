@@ -224,3 +224,99 @@ test('cleanup failures override success and scope failure with a fresh redacted 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, '');
 });
+
+test('Git failures and invalid blob replies are redacted and clean the alternate index', (t) => {
+  const f = fixture(t);
+  const initial = snapshot(f);
+  const directories = temporaryIndexes();
+  const script = `
+    import childProcess from 'node:child_process';
+    import { existsSync } from 'node:fs';
+    import { dirname, isAbsolute, relative } from 'node:path';
+    import { syncBuiltinESMExports } from 'node:module';
+    import assert from 'node:assert/strict';
+    import { indexCandidate } from ${JSON.stringify(new URL('../src/index-candidate.mjs', import.meta.url).href)};
+    import { planBlobs } from ${JSON.stringify(new URL('../src/plan-blobs.mjs', import.meta.url).href)};
+    const root = ${JSON.stringify(f.root)};
+    const commit = ${JSON.stringify(f.commit)};
+    const row = (bytes) => ({ path: 'ci/suites.json', mode: '100644', bytes: Buffer.from(bytes) });
+    const before = { managed: [], manifest: null, suite: row('[]\\n') };
+    const next = [row('changed\\0bytes')];
+    const plan = planBlobs([before.suite], next);
+    const spawn = childProcess.spawnSync;
+    process.env.GIT_INDEX_FILE = root + '/PRIVATE-marker';
+    process.env.GIT_CONFIG_COUNT = '1';
+    process.env.GIT_CONFIG_KEY_0 = 'PRIVATE-marker';
+    process.env.GIT_CONFIG_VALUE_0 = 'PRIVATE-marker';
+    const cases = [
+      ...['read-tree', 'hash-object', 'update-index', 'write-tree', 'commit-tree']
+        .map((command) => [command, 'exit']),
+      ['hash-object', 'error'], ['hash-object', 'signal'],
+      ['hash-object', 'wrong-oid'], ['hash-object', 'malformed'],
+      ['hash-object', 'high-bit'], ['hash-object', 'large-stdout'],
+      ['hash-object', 'large-stderr'],
+    ];
+    const errors = new Set();
+    for (const [command, failure] of cases) {
+      let directory;
+      let injected = false;
+      childProcess.spawnSync = (executable, args, options) => {
+        assert.equal(executable, 'git');
+        assert.deepEqual(args.slice(0, 4), ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false']);
+        assert.equal(options.cwd, root);
+        assert.equal(options.timeout, 30000);
+        assert.equal(options.maxBuffer, 16 * 1024 * 1024);
+        assert.equal(options.stdio, 'pipe');
+        assert.equal(options.env.GIT_CONFIG_NOSYSTEM, '1');
+        assert.equal(options.env.GIT_CONFIG_GLOBAL, '/dev/null');
+        assert.equal(options.env.GIT_NO_REPLACE_OBJECTS, '1');
+        assert.equal(options.env.GIT_TERMINAL_PROMPT, '0');
+        assert.equal(options.env.GIT_CONFIG_COUNT, undefined);
+        assert.equal(options.env.GIT_CONFIG_KEY_0, undefined);
+        assert.equal(options.env.GIT_CONFIG_VALUE_0, undefined);
+        if (options.env.GIT_INDEX_FILE) {
+          directory = dirname(options.env.GIT_INDEX_FILE);
+          assert.ok(isAbsolute(directory));
+          assert.ok(relative(root, directory).startsWith('..'));
+          assert.notEqual(options.env.GIT_INDEX_FILE, process.env.GIT_INDEX_FILE);
+        }
+        if (args[4] !== command) return spawn(executable, args, options);
+        injected = true;
+        if (command === 'hash-object') {
+          assert.deepEqual(args.slice(4), ['hash-object', '-w', '--no-filters', '--stdin']);
+          assert.deepEqual(options.input, next[0].bytes);
+        }
+        const reply = { status: 0, signal: null, stdout: Buffer.from('0'.repeat(40) + '\\n'),
+          stderr: Buffer.from('PRIVATE-marker') };
+        if (failure === 'exit') reply.status = 1;
+        if (failure === 'error') reply.error = new Error('PRIVATE-marker');
+        if (failure === 'signal') reply.signal = 'SIGKILL';
+        if (failure === 'malformed') reply.stdout = Buffer.from('PRIVATE-marker\\n');
+        if (failure === 'high-bit') reply.stdout = Buffer.from([...Buffer.from(plan[0].after.oid)]
+          .map((byte) => byte | 128).concat(10));
+        if (failure === 'large-stdout') reply.stdout = Buffer.alloc(options.maxBuffer + 1);
+        if (failure === 'large-stderr') reply.stderr = Buffer.alloc(options.maxBuffer + 1);
+        return reply;
+      };
+      syncBuiltinESMExports();
+      assert.throws(() => indexCandidate(root, commit, before, next, plan), (error) => {
+        assert.equal(Object.getPrototypeOf(error), Error.prototype);
+        assert.equal(error.message, 'Unable to index migration candidate');
+        assert.deepEqual(Reflect.ownKeys(error).sort(), ['message', 'stack']);
+        assert.equal(error.stack.includes('PRIVATE-marker'), false);
+        assert.equal(errors.has(error), false);
+        errors.add(error);
+        return true;
+      });
+      assert.equal(injected, true);
+      assert.ok(directory);
+      assert.equal(existsSync(directory), false);
+    }
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script],
+    { env: f.env, encoding: 'utf8', timeout: 30000 });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '');
+  assert.deepEqual(temporaryIndexes(), directories);
+  assert.deepEqual(snapshot(f), initial);
+});

@@ -7,6 +7,7 @@ import { planBlobs } from './plan-blobs.mjs';
 import { matchesStagedScope } from './legacy-baseline.mjs';
 
 const oidPattern = /^[0-9a-f]{40}(?![\s\S])/;
+const outputLimit = 16 * 1024 * 1024;
 
 /** Materialize reviewed bytes in the caller's disposable object store only. */
 export function indexCandidate(root, commit, before, next, plan) {
@@ -34,13 +35,14 @@ export function indexCandidate(root, commit, before, next, plan) {
       const result = spawnSync('git', ['-c', 'core.hooksPath=/dev/null',
         '-c', 'commit.gpgSign=false', ...args], {
         cwd: root, env, input, stdio: 'pipe', timeout: 30000,
-        killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024,
+        killSignal: 'SIGKILL', maxBuffer: outputLimit,
       });
-      if (result.error || result.signal || result.status !== 0) throw new Error();
+      if (result.error || result.signal || result.status !== 0 ||
+          result.stdout.length > outputLimit || result.stderr.length > outputLimit) throw new Error();
       return result.stdout;
     };
     const oid = (args, input) => {
-      const output = git(args, input).toString('ascii');
+      const output = git(args, input).toString('utf8');
       if (!/^[0-9a-f]{40}\n$/.test(output)) throw new Error();
       return output.slice(0, -1);
     };
@@ -59,7 +61,7 @@ export function indexCandidate(root, commit, before, next, plan) {
       const result = plan.length === 0 ? commit : oid(
         ['commit-tree', oid(['write-tree']), '-p', commit, '--no-gpg-sign'],
         Buffer.from('Migration candidate\n'));
-      if (!matchesStagedScope(root, commit, result, plan)) throw new Error();
+      if (matchesStagedScope(root, commit, result, plan) !== true) throw new Error();
       return result;
     } finally {
       rmSync(directory, { recursive: true, force: true });
