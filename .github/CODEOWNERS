@@ -12,3 +12,17 @@ migrations/          @HelloHowAreYouHaveANiceDay
 # release profiles (trust gate v3): profile dirs are owner-reviewed
 /profiles/ci-local/     @HelloHowAreYouHaveANiceDay
 /profiles/repo-gate/    @HelloHowAreYouHaveANiceDay
+
+# Distributor release inputs and verification (standards v2)
+/src/ @HelloHowAreYouHaveANiceDay
+/profiles/ @HelloHowAreYouHaveANiceDay
+/scripts/ @HelloHowAreYouHaveANiceDay
+/ci/ @HelloHowAreYouHaveANiceDay
+/.standards/ @HelloHowAreYouHaveANiceDay
+/tests/ @HelloHowAreYouHaveANiceDay
+/standards.mjs @HelloHowAreYouHaveANiceDay
+/sync.mjs @HelloHowAreYouHaveANiceDay
+/who.mjs @HelloHowAreYouHaveANiceDay
+/package.json @HelloHowAreYouHaveANiceDay
+/package-lock.json @HelloHowAreYouHaveANiceDay
+/.gitattributes @HelloHowAreYouHaveANiceDay
