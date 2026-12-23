@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { planBlobs } from './plan-blobs.mjs';
 import { matchesStagedScope } from './legacy-baseline.mjs';
@@ -46,9 +46,13 @@ export function indexCandidate(root, commit, before, next, plan) {
       if (!/^[0-9a-f]{40}\n$/.test(output)) throw new Error();
       return output.slice(0, -1);
     };
+    const temp = realpathSync.native(tmpdir());
+    const fromRoot = relative(root, temp);
+    if (fromRoot === '' || (!isAbsolute(fromRoot) &&
+        fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`))) throw new Error();
     if (!git(['cat-file', '-t', commit]).equals(Buffer.from('commit\n'))) throw new Error();
 
-    const directory = mkdtempSync(join(tmpdir(), 'index-candidate-'));
+    const directory = mkdtempSync(join(temp, 'index-candidate-'));
     try {
       env.GIT_INDEX_FILE = join(directory, 'index');
       git(['read-tree', commit]);

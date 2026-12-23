@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync, mkdirSync,
+  realpathSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -114,6 +115,44 @@ test('empty plans return the parent, without comparing unchanged captured rows',
   const initial = snapshot(f);
   assert.equal(indexCandidate(f.root, f.commit, before, inventory(before), []), f.commit);
   assert.deepEqual(snapshot(f), initial);
+});
+
+test('temporary parent must physically be outside the clone, including for empty plans', (t) => {
+  const f = fixture(t);
+  const outside = mkdtempSync(join(tmpdir(), 'candidate-temp-parent-'));
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  const root = realpathSync.native(f.root);
+  const descendant = join(root, 'temp');
+  mkdirSync(descendant);
+  const alias = join(outside, 'clone-alias');
+  symlinkSync(descendant, alias, 'dir');
+  const sibling = root + '-temp';
+  mkdirSync(sibling);
+  t.after(() => rmSync(sibling, { recursive: true, force: true }));
+  const initial = snapshot(f);
+  const oldTmpdir = process.env.TMPDIR;
+  try {
+    for (const next of [f.next, inventory(f.before)]) {
+      const plan = planBlobs(inventory(f.before), next);
+      for (const temp of [root, descendant, alias]) {
+        process.env.TMPDIR = temp;
+        const entries = readdirSync(temp);
+        redacted(() => indexCandidate(root, f.commit, f.before, next, plan));
+        assert.deepEqual(readdirSync(temp), entries);
+        assert.equal(readdirSync(temp).some((name) => name.startsWith('index-candidate-')), false);
+        assert.deepEqual(snapshot(f), initial);
+      }
+      process.env.TMPDIR = sibling;
+      const result = indexCandidate(root, f.commit, f.before, next, plan);
+      assert.match(result, /^[0-9a-f]{40}$/);
+      if (plan.length === 0) assert.equal(result, f.commit);
+      assert.equal(readdirSync(sibling).some((name) => name.startsWith('index-candidate-')), false);
+      assert.deepEqual(snapshot(f), initial);
+    }
+  } finally {
+    if (oldTmpdir === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = oldTmpdir;
+  }
 });
 
 test('null manifest can be added and suite can be updated', (t) => {
