@@ -147,6 +147,33 @@ function capture(root, commit, includeLocks, compare, treeOnly = false) {
   }
 }
 
+/** Require a pristine checkout still pinned to the supplied migration commit. */
+export function requireCleanBaseline(root, commit) {
+  try {
+    return capture(root, commit, false, (_, read) => {
+      const pinned = Buffer.from(commit + '\n');
+      const requireHead = () => {
+        if (!read(['rev-parse', '--verify', 'HEAD']).equals(pinned)) throw new Error();
+      };
+      requireHead();
+      if (read(['-c', 'core.fsmonitor=false', 'status', '--porcelain=v1', '-z',
+        '--untracked-files=all', '--ignored=matching', '--ignore-submodules=none']).length) throw new Error();
+      const entries = read(['ls-files', '-v', '-z']);
+      let offset = 0;
+      while (offset < entries.length) {
+        const end = entries.indexOf(0, offset);
+        // Inspect only the tag and framing; paths remain opaque bytes.
+        if (end < offset + 3 || entries[offset] !== 72 || entries[offset + 1] !== 32) throw new Error();
+        offset = end + 1;
+      }
+      requireHead();
+      return true;
+    }, true);
+  } catch {
+    throw new Error('Clean migration baseline required');
+  }
+}
+
 /** Capture complete migration inputs from one pinned commit, without parsing content. */
 export function captureInputs(root, commit) {
   try {
