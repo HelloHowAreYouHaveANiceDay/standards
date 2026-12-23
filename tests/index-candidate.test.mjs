@@ -359,3 +359,14 @@ test('Git failures and invalid blob replies are redacted and clean the alternate
   assert.deepEqual(temporaryIndexes(), directories);
   assert.deepEqual(snapshot(f), initial);
 });
+
+test('caller permission flags and lists never authorize deletions', (t) => {
+  const f = fixture(t);
+  const next = inventory(f.before).slice(1);
+  const plan = planBlobs(inventory(f.before), next);
+  const before = snapshot(f);
+  for (const permission of [true, { allowDeletions: true }, plan, ['.standards/update']]) {
+    redacted(() => indexCandidate(f.root, f.commit, f.before, next, plan, permission));
+  }
+  assert.deepEqual(snapshot(f), before);
+});

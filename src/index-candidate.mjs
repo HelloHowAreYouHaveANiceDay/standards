@@ -4,18 +4,53 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { planBlobs } from './plan-blobs.mjs';
-import { matchesStagedScope } from './legacy-baseline.mjs';
+import { matchesStagedScope, captureLegacyLocks, summarizeLegacy } from './legacy-baseline.mjs';
+import { revalidatePlan } from './revalidate-plan.mjs';
+import { stagingInventory } from './staging-inventory.mjs';
 
 const oidPattern = /^[0-9a-f]{40}(?![\s\S])/;
 const outputLimit = 16 * 1024 * 1024;
 
 /** Materialize reviewed bytes in the caller's disposable object store only. */
 export function indexCandidate(root, commit, before, next, plan) {
+  return materialize(root, commit, before, next, plan, false);
+}
+
+/** Internal reviewed staging entry; permission is derived only from pinned Git evidence. */
+export function indexReviewedCandidate(root, commit, reviewed, ...args) {
+  try {
+    const { before, current } = revalidatePlan(root, commit, reviewed, ...args);
+    const next = stagingInventory(root, commit, before, ...args);
+    const removals = current.plan.filter((row) => row.after === null);
+    if (removals.length) {
+      const inventory = captureLegacyLocks(root, commit);
+      const summary = summarizeLegacy(root, commit);
+      if (!inventory.locks.length || inventory.locks.some((lock) =>
+        lock.kind !== 'profile' || lock.entries === null) ||
+          summary.reasons.some((reason) => reason.startsWith('lock-') ||
+            reason.startsWith('payload-') ||
+            ['manifest-missing', 'vendor-missing', 'mapping-review'].includes(reason)) ||
+          removals.length !== inventory.locks.length) throw new Error();
+      for (const lock of inventory.locks) {
+        const row = removals.find((row) => row.path === '.standards/' + lock.name);
+        if (!row || row.before?.mode !== '100644' || row.before.oid !== lock.oid) throw new Error();
+      }
+      if (before.managed.some((row) => row.path === '.standards/lock.json')) throw new Error();
+      const replacement = next.filter((row) => row.path === '.standards/lock.json');
+      if (replacement.length !== 1 || replacement[0].mode !== '100644') throw new Error();
+    }
+    return materialize(root, commit, before, next, current.plan, true);
+  } catch {
+    throw new Error('Unable to index migration candidate');
+  }
+}
+
+function materialize(root, commit, before, next, plan, reviewed) {
   try {
     const old = [...before.managed,
       ...(before.manifest === null ? [] : [before.manifest]), before.suite];
     const expected = planBlobs(old, next);
-    if (!isDeepStrictEqual(plan, expected) || expected.some((row) => row.after === null) ||
+    if (!isDeepStrictEqual(plan, expected) || (!reviewed && expected.some((row) => row.after === null)) ||
         [...old, ...next].some(({ path }) => !(path.startsWith('.standards/') ||
           path === '.standards.json' || path === 'ci/suites.json')) ||
         typeof commit !== 'string' || !oidPattern.test(commit)) throw new Error();
@@ -58,6 +93,10 @@ export function indexCandidate(root, commit, before, next, plan) {
       git(['read-tree', commit]);
       const files = new Map(next.map((entry) => [entry.path, entry]));
       for (const row of plan) {
+        if (row.after === null) {
+          git(['update-index', '--force-remove', '--', row.path]);
+          continue;
+        }
         const blob = oid(['hash-object', '-w', '--no-filters', '--stdin'], files.get(row.path).bytes);
         if (blob !== row.after.oid) throw new Error();
         git(['update-index', '--add', '--cacheinfo', row.after.mode, blob, row.path]);
