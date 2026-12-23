@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { fixtureGit, fixtureBlob } from './legacy-fixture-git.mjs';
 import { captureInputs, requireCleanBaseline } from '../src/legacy-baseline.mjs';
 import { planMigration } from '../src/plan-migration.mjs';
@@ -13,7 +15,7 @@ import { planSuite } from '../src/plan-suite.mjs';
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-function fixture(t, empty = false) {
+function fixture(t, empty = false, legacy = null) {
   const owned = fs.realpathSync.native(fs.mkdtempSync(path.join(process.cwd(), '.stage-reviewed-test-')));
   const root = path.join(owned, 'source');
   const temp = path.join(owned, 'temp');
@@ -79,6 +81,16 @@ function fixture(t, empty = false) {
       ],
     })), mode: '100755' },
   ];
+  if (legacy) {
+    records.push(payload[0], { path: '.standards.json', bytes: Buffer.from(JSON.stringify({
+      profiles: legacy.multiple ? { base: '1.8.0', 'ci-local': '1.8.0' } : { base: '1.8.0' },
+    })) });
+    const sums = (files) => Buffer.from(files.map(({ path, bytes }) => `${digest(bytes)}  ${path}\n`).join(''));
+    records.push({ path: '.standards/base.SHA256SUMS',
+      bytes: sums(legacy.multiple ? [payload[0]] : payload) });
+    if (legacy.multiple) records.push({ path: '.standards/ci-local.SHA256SUMS', bytes: sums([signer]) });
+    legacy.edit?.(records, sums, payload);
+  }
   const head = commit(records);
   git(['update-ref', 'HEAD', head]);
   const before = captureInputs(root, head);
@@ -298,4 +310,99 @@ test('checks the source again after clone cleanup before returning the result', 
   assert.equal(calls, 1);
   assert.equal(fs.existsSync(path.dirname(clone)), false);
   assert.equal(fs.readFileSync(path.join(f.root, 'custom'), 'utf8'), 'PRIVATE drift at cleanup');
+});
+
+for (const multiple of [false, true]) {
+  test(`retires ${multiple ? 'multiple' : 'one'} verified declared locks in isolation`, (t) => {
+    const f = fixture(t, false, { multiple });
+    const before = snapshot(f.root);
+    const removals = JSON.parse(f.reviewed).plan.filter((row) => row.after === null);
+    assert.deepEqual(removals.map(({ path }) => path), multiple
+      ? ['.standards/base.SHA256SUMS', '.standards/ci-local.SHA256SUMS'] : ['.standards/base.SHA256SUMS']);
+    let calls = 0;
+    f.run((clone, base, candidate) => {
+      calls++;
+      const read = (args) => fixtureGit(args, { cwd: clone, encoding: 'utf8' });
+      for (const row of removals) {
+        assert.equal(read(['rev-parse', `${base}:${row.path}`]), row.before.oid);
+        assert.throws(() => read(['show', `${candidate}:${row.path}`]));
+      }
+      assert.equal(read(['show', `${candidate}:custom`]), 'PRIVATE custom');
+      assert.equal(read(['show', `${candidate}:.standards/ci-local/allowed_signers.org`]),
+        f.args[5][1].bytes.toString().trimEnd());
+      assert.deepEqual(planMigration(clone, candidate, captureInputs(clone, candidate), ...f.args).plan, []);
+    });
+    assert.equal(calls, 1);
+    assert.deepEqual(snapshot(f.root), before);
+  });
+}
+
+const invalidLegacy = {
+  missing: (rows) => rows.splice(rows.findIndex((row) => row.path.endsWith('base.SHA256SUMS')), 1),
+  malformed: (rows) => { rows.at(-1).bytes = Buffer.from('PRIVATE malformed'); },
+  executable: (rows) => { rows.at(-1).mode = '100755'; },
+  unexpected: (rows) => rows.push({ ...rows.at(-1), path: '.standards/foreign.SHA256SUMS' }),
+  generated: (rows) => rows.push({ ...rows.at(-1), path: '.standards/generated.SHA256SUMS' }),
+  nested: (rows) => rows.push({ ...rows.at(-1), path: '.standards/nested/base.SHA256SUMS' }),
+  conflict: (rows) => {
+    const manifest = rows.find((row) => row.path === '.standards.json');
+    manifest.bytes = Buffer.from(JSON.stringify({ profiles: { base: '1.8.0', 'ci-local': '1.8.0' } }));
+    rows.push({ ...rows.at(-1), path: '.standards/ci-local.SHA256SUMS' });
+  },
+  changed: (rows) => {
+    const i = rows.findIndex((row) => row.path === '.standards/base/data');
+    rows[i] = { ...rows[i], bytes: Buffer.from('changed') };
+  },
+  'missing-payload': (rows) => rows.splice(rows.findIndex((row) => row.path === '.standards/base/data'), 1),
+  unclaimed: (rows) => rows.push({ path: '.standards/extra', bytes: Buffer.from('extra') }),
+  'absent-manifest': (rows) => rows.splice(rows.findIndex((row) => row.path === '.standards.json'), 1),
+  mapping: (rows) => {
+    rows.find((row) => row.path === '.standards.json').bytes = Buffer.from(JSON.stringify({ profiles: { base: '1.0.0' } }));
+  },
+  'payload-deletion': (rows, sums, payload) => {
+    const extra = { path: '.standards/ordinary', bytes: Buffer.from('ordinary') };
+    rows.at(-1).bytes = sums([...payload, extra]);
+    rows.push(extra);
+  },
+  'existing-lock-json': (rows, sums, payload) => {
+    const extra = { path: '.standards/lock.json', bytes: Buffer.from('{}') };
+    rows.at(-1).bytes = sums([...payload, extra]);
+    rows.push(extra);
+  },
+};
+for (const [name, edit] of Object.entries(invalidLegacy)) {
+  test(`refuses legacy retirement with ${name} before inspection`, (t) => {
+    const f = fixture(t, false, { edit, multiple: name === 'missing' });
+    const before = snapshot(f.root);
+    let calls = 0;
+    rejected(() => f.run(() => { calls++; }));
+    assert.equal(calls, 0);
+    assert.deepEqual(snapshot(f.root), before);
+    assert.equal(requireCleanBaseline(f.root, f.base), true);
+  });
+}
+
+test('discards an index removal failure without inspecting or modifying the source', (t) => {
+  const f = fixture(t, false, { multiple: true });
+  const before = snapshot(f.root);
+  const spawn = childProcess.spawnSync;
+  let failures = 0;
+  let calls = 0;
+  t.mock.method(childProcess, 'spawnSync', (executable, args, options) => {
+    if (args.includes('--force-remove')) {
+      failures++;
+      assert.ok(options.env.GIT_INDEX_FILE);
+      assert.notEqual(options.cwd, f.root);
+      return { status: 1, stdout: Buffer.alloc(0), stderr: Buffer.from('PRIVATE failure') };
+    }
+    return spawn(executable, args, options);
+  });
+  syncBuiltinESMExports();
+  try { rejected(() => f.run(() => { calls++; })); }
+  finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+  assert.equal(failures, 2);
+  assert.equal(calls, 0);
+  assert.deepEqual(snapshot(f.root), before);
+  assert.deepEqual(fs.readdirSync(path.join(path.dirname(f.root), 'temp'))
+    .filter((name) => /^(migration-clone-|index-candidate-)/.test(name)), []);
 });
