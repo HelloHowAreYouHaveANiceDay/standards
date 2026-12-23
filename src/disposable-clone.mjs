@@ -14,7 +14,7 @@ export function withDisposableClone(root, commit, inspect) {
   try {
     if (typeof root !== 'string' || !path.isAbsolute(root)
       || fs.realpathSync.native(root) !== root || !fs.statSync(root).isDirectory()
-      || typeof commit !== 'string' || !/^[0-9a-f]{40}$/.test(commit)
+      || typeof commit !== 'string' || commit.length !== 40 || !/^[0-9a-f]{40}$/.test(commit)
       || typeof inspect !== 'function') throw new Error();
     ordinaryGit(root);
     const temp = fs.realpathSync.native(os.tmpdir());

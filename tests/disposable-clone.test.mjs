@@ -99,6 +99,49 @@ test('cleans callback failures and redacts fresh errors', t => {
   assert.deepEqual(snapshot(root), before);
 });
 
+test('returns inert synchronous values unchanged after removing the owned subtree', t => {
+  const { root, commit } = fixture(t);
+  for (const value of [undefined, null, false, 0, 'result', Object.freeze({ then: 42 })]) {
+    let owned;
+    assert.equal(withDisposableClone(root, commit, clone => {
+      owned = path.dirname(clone);
+      // The whole private container belongs to this invocation, including siblings.
+      fs.writeFileSync(path.join(owned, 'inspection-note'), 'temporary');
+      return value;
+    }), value);
+    assert.equal(fs.existsSync(owned), false);
+    assert.equal(fs.existsSync(root), true);
+  }
+});
+
+test('rejects asynchronous results and throwing then accessors with cleanup', t => {
+  const { root, commit } = fixture(t);
+  const before = snapshot(root);
+  for (const value of [Promise.resolve(42), { then() {} },
+    { get then() { throw new Error('SECRET accessor'); } }]) {
+    const clones = [];
+    rejected(() => withDisposableClone(root, commit, clone => {
+      clones.push(clone);
+      return value;
+    }));
+    for (const clone of clones) assert.equal(fs.existsSync(path.dirname(clone)), false);
+  }
+  assert.deepEqual(snapshot(root), before);
+});
+
+test('rejects a valid non-HEAD commit before allocating staging storage', t => {
+  const { root, commit } = fixture(t);
+  fs.writeFileSync(path.join(root, 'tracked'), 'next revision\n');
+  git(root, ['add', 'tracked']);
+  git(root, ['commit', '-m', 'next']);
+  const before = snapshot(root);
+  let creations = 0;
+  t.mock.method(fs, 'mkdtempSync', () => { creations++; throw new Error('SECRET'); });
+  rejected(() => withDisposableClone(root, commit, () => assert.fail()));
+  assert.equal(creations, 0);
+  assert.deepEqual(snapshot(root), before);
+});
+
 test('rejects invalid inputs before creation or callback', t => {
   const { root, commit } = fixture(t);
   let creations = 0;
