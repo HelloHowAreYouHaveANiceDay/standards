@@ -2,10 +2,29 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 const managedPath = /^\.standards\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*(?![\s\S])/;
 const digest = /^[0-9a-f]{64}(?![\s\S])/;
 
+const rootOwners = Object.freeze({
+  '.editorconfig': 'base',
+  '.gitattributes': 'base',
+  '.clang-format': 'c-base',
+  '.prettierrc.json': 'typescript',
+  '.golangci.yml': 'go',
+});
+
+/** Validate resolved ownership and return only explicitly selected root files. */
+export function declaredRootPaths(paths) {
+  if (!isObject(paths)) throw new Error('Invalid input: path map required');
+  validatePaths(Object.keys(paths));
+  return Object.keys(paths).filter((path) => {
+    if (!Object.hasOwn(rootOwners, path)) return false;
+    if (paths[path] !== rootOwners[path]) throw new Error('Invalid root owner');
+    return true;
+  });
+}
+
 function validatePaths(paths) {
   const folded = new Set();
   for (const path of paths) {
-    if (typeof path !== 'string' || !managedPath.test(path)
+    if (typeof path !== 'string' || (!managedPath.test(path) && !Object.hasOwn(rootOwners, path))
       || path.split('/').some((segment) => segment.endsWith('.'))) {
       throw new Error('Invalid path');
     }
@@ -45,7 +64,7 @@ export function verifyInventory(paths, expected, observed) {
     throw new Error('Invalid input: nonempty path map required');
   }
   const keys = Object.keys(paths);
-  validatePaths(keys);
+  declaredRootPaths(paths);
   const wanted = inventory(expected);
   const actual = inventory(observed);
   for (const files of [wanted, actual]) {
