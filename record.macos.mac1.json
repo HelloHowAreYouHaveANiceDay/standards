@@ -1,6 +1,6 @@
 {
   "schema": "ci-record/1",
-  "key": "dd41365b744149fbd92567f533984fae2c21f2631ae352ef51bf07406122a410",
+  "key": "b8521e2d26684ee0922b67bd6cbc4d8d554cdceb36dac17bdd6346868144dad6",
   "tree": "c5dd5e6bac0bd441ecbc0d6682e758fa4783d51a",
   "commit": "222bd069549a46d85762bed84ee2d3a73fcd8c35",
   "base": "c7d56da5044167a9d24ce7c7316c9f6373a22137",
@@ -9,45 +9,52 @@
     "os": "macos",
     "arch": "arm64",
     "probes": {
-      "go": "1.23.12",
-      "node": "22.23.4"
+      "node": "22.23.4",
+      "go": "1.23.12"
     }
   },
-  "manifest_sha256": "8025df262649dff69e731a2ceeb234c843766f755675e11079f01da12594458f",
+  "manifest_sha256": "60dc677273f4fc5b31d78d1aefeac0ea07267d1016b375e301dab72bbcca3933",
   "os": "macos",
   "host": "mac1",
   "signer": "hermes@mac1",
-  "created": "2026-12-24T04:54:46Z",
+  "created": "2026-12-24T05:29:01Z",
   "outcome": "pass",
   "reason": null,
   "suites": [
+    {
+      "id": "standards",
+      "required": true,
+      "status": "passed",
+      "duration_s": 0.1,
+      "log_sha256": "36aa7ce800e2e08d5216021d77e28e8dd92dc77bfc4d0ce70d7570c0802e9ff0"
+    },
     {
       "id": "append-only",
       "required": true,
       "status": "passed",
       "duration_s": 0.1,
-      "log_sha256": "31621ad924e827148020e5cc69e0586b8fc0ad6f8e587e9889641ae5bb10cef3"
+      "log_sha256": "f5be0e3ad3f60f24bbbf81c06c2ad99e9cedb4b105052dd762d2790736c06d51"
     },
     {
       "id": "kit-sums",
       "required": true,
       "status": "passed",
-      "duration_s": 1.8,
-      "log_sha256": "de7bf3eef293e422662f44a6e3a1847980ac3d5c071494619f245483c674cd47"
+      "duration_s": 1.6,
+      "log_sha256": "db3ef6a88b403d535f663925c3419ee7c9635f731b9c68f6669c4f52e441f701"
     },
     {
       "id": "unit",
       "required": true,
       "status": "passed",
-      "duration_s": 220.3,
-      "log_sha256": "8247ced5ad4bd38a866a55cfa90571c36d1d7624a25cac8be3f414f7ba2e8739"
+      "duration_s": 198.1,
+      "log_sha256": "47fd3b14ba0fb2fb922d6535def4d4ad8a3f45f747cb9f5eaddd344d65111e5e"
     },
     {
       "id": "fixture-sync",
       "required": true,
       "status": "passed",
-      "duration_s": 179.2,
-      "log_sha256": "40ab4ef27e1b00c3cd6693ef83ad8d897f21f651108b1acf6816910c61295e7c"
+      "duration_s": 159.2,
+      "log_sha256": "a016d8c69075dfed4d57dbaa248cbdca98ab6dc6ad62d848cc0e822b2739cce1"
     }
   ]
 }
