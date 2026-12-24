@@ -1,0 +1,139 @@
+{
+  "manifest": {
+    "schema": 2,
+    "components": {
+      "base": {
+        "version": "1.0.1"
+      },
+      "ci-local": {
+        "version": "1.8.0"
+      }
+    }
+  },
+  "catalog": {
+    "base": {
+      "default": "1.0.1",
+      "versions": {
+        "1.0.1": {
+          "paths": [
+            ".editorconfig",
+            ".standards/RULES.md",
+            ".standards/base/check.json",
+            ".standards/check.mjs"
+          ],
+          "requires": {},
+          "options": {},
+          "conflicts": []
+        }
+      }
+    },
+    "ci-local": {
+      "default": "1.8.0",
+      "versions": {
+        "1.8.0": {
+          "paths": [
+            ".standards/ci-local/RULES.md",
+            ".standards/ci-local/allowed_signers.org",
+            ".standards/ci-local/check.json",
+            ".standards/ci-local/ci.mjs",
+            ".standards/ci-local/templates/dotnet.json",
+            ".standards/ci-local/templates/node.json",
+            ".standards/ci-local/templates/python-uv.json",
+            ".standards/ci-local/templates/rust.json",
+            ".standards/ci-local/templates/secret-scan.mjs",
+            ".standards/ci-local/templates/static-site.json",
+            ".standards/ci-local.SHA256SUMS"
+          ],
+          "requires": {},
+          "options": {},
+          "conflicts": []
+        }
+      }
+    }
+  },
+  "expected": {
+    "revision": "c7d56da5044167a9d24ce7c7316c9f6373a22137",
+    "sha256": "d201cb703a14b569032a5ad1735e6ae43d9b89061fba3349fba6edcc9d6cc3e2",
+    "checks": [
+      "base",
+      "ci-local"
+    ],
+    "files": [
+      {
+        "path": ".editorconfig",
+        "type": "file",
+        "sha256": "88bc759cf3be1dff29445c1ada0f4d2d101cd9bee9cd0b8b3af41fe27622ad37"
+      },
+      {
+        "path": ".standards/RULES.md",
+        "type": "file",
+        "sha256": "5cf08eec56cc252f9bd6b8ce2ff41456dd0a9969dc8f33bb508e58780cfb751e"
+      },
+      {
+        "path": ".standards/base/check.json",
+        "type": "file",
+        "sha256": "732a27ba72b6543eec945001797d8ad6b475ef5b2ecf5b41bf5bcadc646d0387"
+      },
+      {
+        "path": ".standards/check.mjs",
+        "type": "file",
+        "sha256": "d41c3a3e1a85e792836c69ba74b78517ed809c1c55ce2b61990fa07ecfd1395e"
+      },
+      {
+        "path": ".standards/ci-local/RULES.md",
+        "type": "file",
+        "sha256": "7477c123dab2d6258cd3dba1bca54a130098938df4015ab5f916a200c859d962"
+      },
+      {
+        "path": ".standards/ci-local/allowed_signers.org",
+        "type": "file",
+        "sha256": "50f925a20e9d14ece6c43ba447874519c11a03b2c8a32d1ab6dcb93c74df3696"
+      },
+      {
+        "path": ".standards/ci-local/check.json",
+        "type": "file",
+        "sha256": "d9bad1a75c2aa8da41c078db1a60a25a7081e4663cdaf0dd08921e092f12d2c4"
+      },
+      {
+        "path": ".standards/ci-local/ci.mjs",
+        "type": "file",
+        "sha256": "f43e2d5cf5b65f0697a16fe0b80415a02aa09d155db96ec4d5d56b1bfe969934"
+      },
+      {
+        "path": ".standards/ci-local/templates/dotnet.json",
+        "type": "file",
+        "sha256": "d4befdb55e5e1360e2e8637fecd22a648a4e5af0fb4346364a31787425054b15"
+      },
+      {
+        "path": ".standards/ci-local/templates/node.json",
+        "type": "file",
+        "sha256": "f34e9fa6263f664579eeae441f4d7fdbf126d23fe39e81754bc931e09acc8e6b"
+      },
+      {
+        "path": ".standards/ci-local/templates/python-uv.json",
+        "type": "file",
+        "sha256": "89c6d1f7eafa21c0936fb95e550a460817c88f2d31b55d5c19f3b7df42958a22"
+      },
+      {
+        "path": ".standards/ci-local/templates/rust.json",
+        "type": "file",
+        "sha256": "b6a6e44186cd2a8f1a8d72d6e1480048cd65415aa09615274966b189d604e4e3"
+      },
+      {
+        "path": ".standards/ci-local/templates/secret-scan.mjs",
+        "type": "file",
+        "sha256": "fbf32602547ac81ec0cd3eacfa648bca2eef37dd9009f5f40950960a427d21dc"
+      },
+      {
+        "path": ".standards/ci-local/templates/static-site.json",
+        "type": "file",
+        "sha256": "1df31ea2d95d559e78177e06f47740b41dfc2f3f24c7f9d1990d9ed71ead2a79"
+      },
+      {
+        "path": ".standards/ci-local.SHA256SUMS",
+        "type": "file",
+        "sha256": "aca57517b5dec3f333065372f2ae8f1b57418dae8b8f1fd5c3fd23f451cb01fa"
+      }
+    ]
+  }
+}
