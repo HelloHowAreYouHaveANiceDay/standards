@@ -8,7 +8,8 @@ import { verifyInventory } from './inventory.mjs';
 export function verifyLock(root, manifest, catalog, expected) {
   try {
     const resolved = validateAndResolve(manifest, catalog, expected);
-    const collected = collectInventory(root);
+    verifyInventory(resolved.paths, expected.files, expected.files);
+    const collected = collectInventory(root, resolved.paths);
     verifyInventory(resolved.paths, expected.files, collected);
     const canonical = serializeLock(resolved, expected);
     if (!fs.readFileSync(path.join(root, '.standards', 'lock.json')).equals(canonical)) throw new Error();
