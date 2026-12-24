@@ -1,0 +1,11 @@
+{
+  "schema": 2,
+  "components": {
+    "base": {
+      "version": "1.0.1"
+    },
+    "ci-local": {
+      "version": "1.8.0"
+    }
+  }
+}

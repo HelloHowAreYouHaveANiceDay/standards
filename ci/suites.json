@@ -3,6 +3,7 @@
   "os_required": "any",
   "toolchain": { "node": "22", "go": "1.23" },
   "suites": [
+    {"id":"standards","required":true,"os":"any","timeout_min":30,"run":["node .standards/check.mjs"]},
     { "id": "append-only", "required": true, "os": "any", "timeout_min": 5, "run": ["node scripts/append-only.mjs origin/main"] },
     { "id": "kit-sums", "required": true, "os": "any", "timeout_min": 10, "run": ["node --test tests/kit.test.mjs"] },
     { "id": "unit", "required": true, "os": "any", "timeout_min": 30, "run": ["npm ci", "npm test"] },
