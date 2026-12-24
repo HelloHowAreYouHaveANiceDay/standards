@@ -98,7 +98,7 @@ test('rejects invalid roots, invalid manifests and validator exceptions with a g
 });
 
 test('rejects reserved ids, nonexact gates, command substrings and ambiguous gates', () => {
-  const conflicts = [suite('standards'), suite('standards-gate'),
+  const conflicts = [suite('standards'),
     { ...gate(), required: false }, { ...gate(), os: 'linux' },
     { ...gate(), timeout_min: 31 }, { ...gate(), extra: null },
     { ...gate(), run: ['node .standards/check.mjs', 'echo extra'] },
@@ -128,4 +128,25 @@ test('only scans specified command fields with case-sensitive literal matching',
   const output = withRequiredGate(input);
   assert.deepEqual(output.suites, [gate(), ...input.suites]);
   assert.deepEqual(output.setup, input.setup);
+});
+
+test('accepts one required standards-gate unchanged as an independent copy', () => {
+  const input = manifest([suite('install'), { ...suite('standards-gate'), custom: { values: ['kept'] } }, suite('test')]);
+  const output = withRequiredGate(freeze(input));
+  assert.deepEqual(output, input);
+  independent(input, output);
+  assert.deepEqual(withRequiredGate(output), output);
+});
+
+test('rejects optional, duplicate, conflicting or invalid standards-gate manifests', () => {
+  const wrapper = suite('standards-gate');
+  for (const required of [false, undefined, 'true']) rejects(manifest([{ ...wrapper, required }]));
+  rejects(manifest([wrapper, wrapper]));
+  rejects(manifest([wrapper, gate()]));
+  rejects(manifest([wrapper, suite('standards')]));
+  rejects(manifest([{ ...wrapper, run: ['node .standards/check.mjs'] }]));
+  rejects(manifest([wrapper, { ...suite('other'), run: ['node .standards/check.mjs'] }]));
+  rejects({ ...manifest([wrapper]), setup: ['node .standards/check.mjs'] });
+  rejects({ ...manifest([wrapper]), schema: 'bad' });
+  rejects(manifest([{ ...wrapper, timeout_min: 0 }]));
 });

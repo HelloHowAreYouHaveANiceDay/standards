@@ -18,6 +18,13 @@ export function withRequiredGate(manifest) {
   try {
     validate(manifest);
     if (manifest.setup?.some((line) => line.includes(command))) throw new Error();
+    const wrappers = manifest.suites.filter((suite) => suite.id === 'standards-gate');
+    if (wrappers.length) {
+      if (wrappers.length !== 1 || wrappers[0].required !== true
+        || manifest.suites.some((suite) => suite.id === 'standards'
+          || suite.run.some((line) => line.includes(command)))) throw new Error();
+      return structuredClone(manifest);
+    }
     let existing = false;
     for (const suite of manifest.suites) {
       if (isDeepStrictEqual(suite, gate)) {
