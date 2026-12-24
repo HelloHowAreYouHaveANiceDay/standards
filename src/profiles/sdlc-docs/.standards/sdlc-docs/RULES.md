@@ -16,6 +16,6 @@ For implementation or review, read [testing.md](testing.md): behavior-based evid
 
 ## Gate and scaffolding limits
 
-`node .standards/check.mjs` runs the local `docs.mjs` R1-R5 structural checks: docs/front matter, IDs, spec state/approval fields and unresolved clarification sections. It does not judge prose, AC coverage, actual owner approval, Linear state or spend. A populated approval field is not permission to self-approve.
+`node .standards/check.mjs` runs the local `docs.mjs` R1-R5 structural checks: docs/front matter, IDs, spec state/approval fields and unresolved clarification sections. It does not judge prose, AC coverage, actual owner approval, tracker state or spend. A populated approval field is not permission to self-approve.
 
 Scaffolding is explicit: `node .standards/sdlc-docs/docs.mjs --scaffold` creates missing docs and refreshes only the managed `kit:sdlc-docs` AGENTS block, preserving repo notes. Normal sync/apply vendors templates but does not refresh that active block. Templates on disk alone are not installed repo instructions; do not overwrite repo-specific setup or conventions.

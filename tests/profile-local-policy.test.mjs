@@ -131,7 +131,7 @@ test('SDLC binding scope and self-approval limits are available without scaffold
     /WHAT changes.*\[must\] AC.*human-blocked; do not guess/s,
     /Never self-approve.*never set a spec to approved, change appetite or edit an approved spec's body/,
     /Factory workers supply these result notes.*do not create\/edit PRs or perform codehost actions/,
-    /does not judge prose, AC coverage, actual owner approval, Linear state or spend/,
+    /does not judge prose, AC coverage, actual owner approval, tracker state or spend/,
     /Normal sync\/apply.*does not refresh that active block/,
   ]);
 });
