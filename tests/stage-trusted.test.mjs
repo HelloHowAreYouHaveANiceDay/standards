@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -11,6 +12,7 @@ import { stageRequest } from '../src/stage-request.mjs';
 import { stageTrusted } from '../src/stage-trusted.mjs';
 import { renderLock } from '../src/verify-lock.mjs';
 import { requireCleanBaseline } from '../src/legacy-baseline.mjs';
+import { verifyInstalled } from '../src/verify-installed.mjs';
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const lock = (name, bytes = 'inert') => `${digest(bytes)}  ${name}\n`;
@@ -208,6 +210,68 @@ for (const lf of ['', '\n']) {
     assert.deepEqual(trustedLock, suppliedLock);
   });
 }
+
+test('verifies the complete trusted candidate offline and rejects manifest whitespace', (t) => {
+  const f = fixture(t);
+  const r = request(f);
+  const input = encode(r);
+  const stdout = cli(f, r);
+  const before = disk(f.root);
+  const installed = fs.mkdtempSync(path.join(os.tmpdir(), 'trusted-installed-'));
+  t.after(() => fs.rmSync(installed, { recursive: true, force: true }));
+  let clone;
+  let calls = 0;
+  let inspectorError;
+  let actual;
+  try {
+    actual = stageTrusted(stdout, input, f.root, releaseLock(f), (directory, base, candidate) => {
+      calls++;
+      clone = directory;
+      try {
+        assert.equal(base, f.commit);
+        const gitBytes = (args) => {
+          const result = spawnSync('git', args, { cwd: directory, maxBuffer: 4 * limit });
+          assert.ifError(result.error);
+          assert.equal(result.signal, null);
+          assert.equal(result.status, 0);
+          return result.stdout;
+        };
+        const listing = gitBytes(['ls-tree', '-r', '-z', candidate]).toString('utf8');
+        assert.ok(listing.endsWith('\0'));
+        for (const record of listing.slice(0, -1).split('\0')) {
+          const match = /^(100644|100755) blob ([0-9a-f]{40})\t(.+)$/.exec(record);
+          assert.ok(match, 'expected only regular files in the fixed candidate fixture');
+          const [, mode, oid, name] = match;
+          const destination = path.join(installed, name);
+          fs.mkdirSync(path.dirname(destination), { recursive: true });
+          fs.writeFileSync(destination, gitBytes(['cat-file', 'blob', oid]), {
+            mode: Number.parseInt(mode, 8) & 0o777,
+          });
+        }
+        const verify = () => verifyInstalled(installed, f.args[0], f.catalog, f.args[4]);
+        assert.equal(verify(), true);
+        const manifest = path.join(installed, '.standards.json');
+        const original = fs.readFileSync(manifest);
+        fs.appendFileSync(manifest, Buffer.from(' '));
+        assert.throws(verify, { message: 'Unable to verify installation' });
+        fs.writeFileSync(manifest, original);
+        assert.equal(verify(), true);
+        return true;
+      } catch (error) {
+        inspectorError = error;
+        throw error;
+      }
+    });
+  } catch (error) {
+    // Staging redacts inspector errors; retain the original assertion failure.
+    throw inspectorError ?? error;
+  }
+  assert.equal(actual, true);
+  assert.equal(calls, 1);
+  assert.deepEqual(disk(f.root), before);
+  assert.equal(requireCleanBaseline(f.root, f.commit), true);
+  assert.equal(fs.existsSync(path.dirname(clone)), false);
+});
 
 for (const variation of ['payload', 'revision']) {
   test(`consistent changed ${variation} passes ordinary staging but fails the original lock`, (t) => {
