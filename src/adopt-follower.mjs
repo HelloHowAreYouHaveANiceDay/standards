@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const fixedOutputs = new Set(['ci/standards-inputs.json', '.standards.json', '.standards/lock.json', 'ci/suites.json']);
 const modules = ['verify-installed', 'verify-lock', 'inventory', 'collect', 'resolve',
   'plan-manifest', 'plan-blobs', 'profile-commands'];
 const git = (dir, ...args) => execFileSync('git', ['--no-optional-locks', '-C', dir, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -79,13 +80,13 @@ export async function adoptFollower({ kitDir, repoDir, rev, base }) {
   if (tracked.has('.standards/generated.SHA256SUMS')) {
     const bytes = installed('.standards/generated.SHA256SUMS');
     for (const entry of sums(bytes, '.standards/generated.SHA256SUMS')) {
+      if (fixedOutputs.has(entry.path)) throw new Error(`declaration collides with fixed output: ${entry.path}`);
       const payload = installed(entry.path);
       if (hash(payload) !== entry.sha256) throw new Error(`generated mismatch: ${entry.path}`);
       declarations.get(generatedOwners.get(entry.path) || 'base').push([entry.path, payload]);
     }
     declarations.get('base').push(['.standards/generated.SHA256SUMS', bytes]);
   }
-  const fixedOutputs = new Set(['ci/standards-inputs.json', '.standards.json', '.standards/lock.json', 'ci/suites.json']);
   const outputs = new Map(), files = [];
   for (const [name, entries] of declarations) for (const [file, bytes] of entries) {
     if (fixedOutputs.has(file)) throw new Error(`declaration collides with fixed output: ${file}`);
