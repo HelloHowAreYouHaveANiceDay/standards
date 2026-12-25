@@ -97,6 +97,51 @@ These are manual design requirements, not new lint rules or blanket bans on colo
 Remove ornaments before labels, focus indicators, usable targets or error recovery. Existing accessibility floors,
 pack contracts and owner decisions remain in force.
 
+## 4b. Design the task in the property's voice
+
+Start with a real situation. "A reviewer has two nearly identical PDFs and needs to find the first changed page."
+Sketch the screen that proves success first. Work back to what the person needs to supply and forward to what they
+will do with the result. Use representative sample content, including awkward lengths and uncertain answers.
+
+### Give the eye a starting point
+
+Choose what someone should see first, what helps them interpret it and what they can do next. Use the pack's type
+scale, contrast and spacing to make that order visible. Put a qualification closer to the claim it changes than to
+the next section. Check the actual face with long headings, small labels and similar digits. On a phone, keep each
+claim with its evidence and put the most useful content early in reading order.
+
+| Task | What leads | What happens next |
+|---|---|---|
+| Look up an address | Show the answer with the matched address, source date and any uncertainty. | Let people correct the address. Keep the free answer readable alongside any priced report offer. Distinguish "No matching address" from a negative finding. |
+| Compare documents | Give the changed pages most of the space. Label both versions and pair a change count with a location, e.g. "Change 2 of 7 · Page 4". | Put "Next change" by the count. On a narrow screen, let people switch versions at the same page and zoom. Give identical files a clear result. |
+| Browse a collection | Show the differences people choose by. For a shape catalogue, use consistent viewpoints and label relative scale where it matters. | Keep filters and scroll position on return from a detail. If nothing matches, show the active filters and let people remove one. |
+
+### Make the property recognisable in use
+
+Carry an approved distinctive asset (§6b) into a useful moment. A catalogue's illustration style can teach people
+to spot differences in silhouette. A report's typographic hierarchy can make the same finding easy to locate on
+screen and in the downloaded copy. Keep the treatment consistent from first visit through repeat use.
+
+For a new own-pack look, compare the proposed directions with the **same content and task**. Cover the wordmark
+and compare the screens in greyscale. What still distinguishes them? Look at type, composition, density and image
+treatment. If only the accent changed, revisit the directions under the brand spec §6. This exercise leaves shared
+packs, token budgets and owner approvals intact.
+
+### Walk the task through a failure
+
+- **Start and wait.** Explain constraints before input. Acknowledge the action promptly, prevent duplicate
+  submissions and keep the selected items visible while work runs.
+- **Recover.** Keep valid work. Say what went wrong and offer the smallest useful fix. For example, "The second
+  PDF is password protected. Choose an unlocked copy." Keep the first file selected. For multiple invalid fields,
+  focus an error summary with links to the fields and match each message to its inline error.
+- **Finish.** Show what changed and where to find the result. Distinguish a completed comparison with zero
+  changes from a comparison that could not run.
+
+During §4a review, give a colleague the task without naming the controls. Watch where they start, whether they can
+explain the result and how they recover from one likely mistake. Repeat the critical path by keyboard, including
+backwards through sticky UI. Keep the focused control and ring in view. In the PR, describe an observed snag and
+the fix when relevant. Identify a solo walkthrough as such.
+
 ## 5. Which properties converge
 
 Each property has its own pack unless it is listed as converging on Broadsheet (bimisland home): the bim family
@@ -200,6 +245,12 @@ Review rubric (not lintable):
 - UK13-UK15 are WARN in 1.3.0 and FAIL in 2.0.0: clear the warnings when the property is next worked on.
 
 ## 7. Sources
+
+Section 4b draws on [NN/g on visual hierarchy](https://www.nngroup.com/articles/visual-hierarchy-ux-definition/),
+[USWDS on typesetting](https://designsystem.digital.gov/design-tokens/typesetting/overview/),
+[GOV.UK on error summaries](https://design-system.service.gov.uk/components/error-summary/) and
+[WCAG 2.2 focus visibility under overlays](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html).
+Keeping the entire focus ring visible goes beyond the AA minimum. The task examples are local design guidance.
 
 First-pass craft adapts the aligned principles in [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb/3a763f1c06cd710e21c7d5966256ac6ac8809e2c),
 approved by libo in Slack thread `1796578627.128619`. Its model-training explanations and blanket aesthetic bans are
