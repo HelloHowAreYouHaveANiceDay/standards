@@ -24,6 +24,24 @@ function sums(bytes, name) {
   });
 }
 
+function componentName(id) {
+  if (['go-base', 'go-strict'].includes(id)) return 'go';
+  if (['astro-ts', 'ts-base', 'react-ts', 'next-ts', 'vue-ts'].includes(id)) return 'typescript';
+  return id;
+}
+
+// Locate suite objects in the original JSON text, including nested values.
+function suiteRanges(text, candidate) {
+  const stack = [], ranges = [];
+  for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}]/g)) {
+    if (token[0] === '{') stack.push(token.index);
+    if (token[0] === '}') ranges.push([stack.pop(), token.index + 1]);
+  }
+  return ranges.filter(([start, end]) => {
+    try { return isDeepStrictEqual(JSON.parse(text.slice(start, end)), candidate); } catch { return false; }
+  });
+}
+
 /** Produce a v2 adoption from two clean, pinned committed trees. */
 export async function adoptFollower({ kitDir, repoDir, rev, base }) {
   kitDir = path.resolve(kitDir);
@@ -45,13 +63,13 @@ export async function adoptFollower({ kitDir, repoDir, rev, base }) {
     || !Object.hasOwn(legacy.profiles, 'base') || (legacy.schema !== undefined && legacy.schema !== 1)) throw new Error('expected v1 manifest including base');
   const manifest = { schema: 2, components: {} }, catalog = {}, declarations = new Map(), generatedOwners = new Map();
   const formatters = [];
-  const mappedNames = Object.keys(legacy.profiles).map((id) => ({ 'go-base': 'go', 'astro-ts': 'typescript' })[id] || id);
+  const mappedNames = Object.keys(legacy.profiles).map(componentName);
   if (new Set(mappedNames).size !== mappedNames.length) throw new Error('duplicate component name');
   for (const [id, selection] of Object.entries(legacy.profiles)) {
     if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Error(`invalid profile: ${id}`);
     const version = typeof selection === 'string' ? selection : selection?.version;
     if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`invalid version: ${id}`);
-    const name = ({ 'go-base': 'go', 'astro-ts': 'typescript' })[id] || id;
+    const name = componentName(id);
     if (Object.hasOwn(manifest.components, name)) throw new Error(`duplicate component: ${name}`);
     manifest.components[name] = { version };
     const entries = [];
@@ -100,25 +118,40 @@ export async function adoptFollower({ kitDir, repoDir, rev, base }) {
   const { renderLock } = await import(pathToFileURL(path.join(kitDir, 'src/verify-lock.mjs')));
   const { withRequiredGate } = await import(pathToFileURL(path.join(kitDir, 'src/v2-required-suite.mjs')));
   const suitesBytes = installed('ci/suites.json'), suites = JSON.parse(suitesBytes);
-  let suitesChanged = false;
-  try { suitesChanged = !isDeepStrictEqual(withRequiredGate(suites), suites); } catch { suitesChanged = true; }
-  if (suitesChanged) {
+  const unsupported = () => { throw new Error('suites require unsupported changes'); };
+  if (suites.suites?.some((suite) => suite.id === 'standards-gate' && suite.os !== 'any')) unsupported();
+  let required;
+  try { required = withRequiredGate(suites); } catch { /* Try the existing timeout repair below. */ }
+  const suitesChanged = !isDeepStrictEqual(required, suites);
+  const text = suitesBytes.toString();
+  if (suitesChanged && required
+    && !suites.suites.some((suite) => ['standards', 'standards-gate'].includes(suite.id))
+    && !suites.setup?.some((line) => line.includes('.standards/check.mjs'))
+    && !suites.suites.some((suite) => suite.run.some((line) => line.includes('.standards/check.mjs')))) {
+    let result;
+    if (text === JSON.stringify(suites, null, 2) + '\n') {
+      result = JSON.stringify(required, null, 2) + '\n';
+    } else {
+      const index = required.suites.findIndex((suite) => suite.id === 'standards');
+      const following = required.suites[index + 1];
+      if (!following) unsupported();
+      const ranges = suiteRanges(text, following);
+      if (ranges.length !== 1) unsupported();
+      const start = ranges[0][0], lineStart = text.lastIndexOf('\n', start - 1) + 1;
+      const indent = text.slice(lineStart, start);
+      if (!/^[ \t]*$/.test(indent)) unsupported();
+      result = text.slice(0, lineStart) + indent + JSON.stringify(required.suites[index]) + ',\n' + text.slice(lineStart);
+    }
+    if (!isDeepStrictEqual(JSON.parse(result), required)) unsupported();
+    outputs.set('ci/suites.json', Buffer.from(result));
+  } else if (suitesChanged) {
     const candidates = suites.suites?.filter((suite) => suite.id === 'standards') || [];
-    if (candidates.length !== 1) throw new Error('suites require unsupported changes');
+    if (candidates.length !== 1) unsupported();
     const candidate = candidates[0], patched = structuredClone(suites);
     patched.suites[suites.suites.indexOf(candidate)].timeout_min = 30;
-    if (!isDeepStrictEqual(withRequiredGate(patched), patched)) throw new Error('suites require unsupported changes');
-    // Locate the suite object in the original JSON text, including nested values.
-    const text = suitesBytes.toString();
-    const tokens = [...text.matchAll(/"(?:[^"\\]|\\.)*"|[{}]/g)];
-    const stack = [], ranges = [];
-    for (const token of tokens) {
-      if (token[0] === '{') stack.push(token.index);
-      if (token[0] === '}') ranges.push([stack.pop(), token.index + 1]);
-    }
-    const rangesForSuite = ranges.filter(([start, end]) => {
-      try { return isDeepStrictEqual(JSON.parse(text.slice(start, end)), candidate); } catch { return false; }
-    });
+    try { if (!isDeepStrictEqual(withRequiredGate(patched), patched)) unsupported(); }
+    catch { unsupported(); }
+    const rangesForSuite = suiteRanges(text, candidate);
     if (rangesForSuite.length !== 1) throw new Error('suite timeout token is not unique');
     const [start, end] = rangesForSuite[0], fragment = text.slice(start, end);
     const matches = [...fragment.matchAll(/"timeout_min"\s*:\s*(\d+)/g)];
@@ -153,8 +186,9 @@ export async function adoptFollower({ kitDir, repoDir, rev, base }) {
       fs.writeFileSync(target, bytes);
     }
     for (const tool of formatters) {
-      execFileSync(process.execPath, [tool, 'run', 'prettier', '--write', 'ci/standards-inputs.json'], { cwd: repoDir, stdio: 'pipe' });
+      execFileSync(process.execPath, [tool, 'run', 'prettier', '--write', 'ci/standards-inputs.json', ...(suitesChanged ? ['ci/suites.json'] : [])], { cwd: repoDir, stdio: 'pipe' });
       if (!isDeepStrictEqual(JSON.parse(fs.readFileSync(path.join(repoDir, 'ci/standards-inputs.json'))), inputs)) throw new Error('formatter changed parsed inputs');
+      if (suitesChanged && !isDeepStrictEqual(JSON.parse(fs.readFileSync(path.join(repoDir, 'ci/suites.json'))), JSON.parse(outputs.get('ci/suites.json')))) throw new Error('formatter changed parsed suites');
     }
   } catch (error) {
     for (const file of written) {

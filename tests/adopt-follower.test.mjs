@@ -39,7 +39,7 @@ const shapes = {
   go: { base: '1.0.1', 'go-base': '1.0.1' },
   web: { base: '1.0.1', 'ci-local': '1.6.0', 'sdlc-docs': '1.4.0', 'astro-ts': '1.0.0', 'release-local': '1.0.1' },
 };
-function fixture(shape, change = () => {}) {
+function fixture(shape, change = () => {}, profiles = shapes[shape]) {
   const temp = fs.mkdtempSync(path.join(root, '.adopt-test-'));
   const kit = path.join(temp, 'kit'), repo = path.join(temp, 'repo');
   fs.mkdirSync(kit); fs.mkdirSync(repo);
@@ -48,10 +48,10 @@ function fixture(shape, change = () => {}) {
     'plan-manifest', 'plan-blobs', 'profile-commands', 'portable-check', 'v2-required-suite']) {
     write(kit, `src/${name}.mjs`, fs.readFileSync(path.join(root, `src/${name}.mjs`)));
   }
-  for (const [id, version] of Object.entries({ ...shapes[shape], 'ci-local': '1.9.0' })) {
+  for (const [id, version] of Object.entries({ ...profiles, 'ci-local': '1.9.0' })) {
     fs.cpSync(path.join(root, 'profiles', id, version), path.join(kit, 'profiles', id, version), { recursive: true });
   }
-  for (const [id, version] of Object.entries(shapes[shape])) {
+  for (const [id, version] of Object.entries(profiles)) {
     const release = path.join(root, 'profiles', id, version);
     fs.cpSync(release, path.join(kit, 'profiles', id, version), { recursive: true });
     const sums = fs.readFileSync(path.join(release, 'SHA256SUMS'));
@@ -60,7 +60,7 @@ function fixture(shape, change = () => {}) {
     }
     write(repo, `.standards/${id}.SHA256SUMS`, sums);
   }
-  write(repo, '.standards.json', JSON.stringify({ profiles: shapes[shape] }));
+  write(repo, '.standards.json', JSON.stringify({ profiles: profiles }));
   const gate = shape === 'go' ? { id: 'standards-gate', required: true, os: 'any', run: ['echo gate'] }
     : { id: 'standards', required: true, os: 'any', timeout_min: shape === 'web' ? 10 : 30, run: ['node .standards/check.mjs'] };
   write(repo, 'ci/suites.json', JSON.stringify({ schema: 'ci-local/1', os_required: 'any', suites: [gate] }, null, 4) + '\n');
@@ -114,7 +114,7 @@ for (const reason of ['dirty', 'wrong base', 'sums', 'payload', 'generated', 'du
     if (reason === 'payload') write(repo, '.editorconfig', 'drift');
     if (reason === 'generated') write(repo, '.golangci.yml', 'drift');
     if (reason === 'duplicate') write(repo, '.standards.json', JSON.stringify({ profiles: { ...shapes.rust, 'go-base': '1.0.1', go: '1.0.1' } }));
-    if (reason === 'suite') write(repo, 'ci/suites.json', JSON.stringify({ schema: 'ci-local/1', os_required: 'any', suites: [] }));
+    if (reason === 'suite') write(repo, 'ci/suites.json', JSON.stringify({ schema: 'ci-local/1', os_required: 'any', suites: [{ id: 'standards', required: true, os: 'any', run: ['node wrapper.mjs'] }] }));
     if (reason === 'ignored output') write(repo, '.gitignore', 'ci/standards-inputs.json\n');
   });
   t.after(() => fs.rmSync(f.temp, { recursive: true, force: true }));
@@ -160,17 +160,17 @@ test('refuses a generated fixed output before reading its missing committed payl
   assert.equal(command(f.repoDir, 'status', '--porcelain').length, 0);
 });
 
-for (const failure of ['exit', 'content']) test(`formatter ${failure} restores all outputs and directories`, async (t) => {
+for (const failure of ['exit', 'content', 'suites content']) test(`formatter ${failure} restores all outputs and directories`, async (t) => {
   const f = fixture('web');
   t.after(() => fs.rmSync(f.temp, { recursive: true, force: true }));
   const before = snapshot(f.repoDir), original = childProcess.execFileSync;
   t.mock.method(childProcess, 'execFileSync', (file, args, options) => {
     if (!args?.includes('prettier')) return original(file, args, options);
     assert.equal(file, process.execPath);
-    assert.deepEqual(args, ['.standards/astro-ts/tool.mjs', 'run', 'prettier', '--write', 'ci/standards-inputs.json']);
+    assert.deepEqual(args, ['.standards/astro-ts/tool.mjs', 'run', 'prettier', '--write', 'ci/standards-inputs.json', 'ci/suites.json']);
     assert.equal(options.cwd, f.repoDir);
     if (failure === 'exit') throw new Error('formatter failed');
-    write(f.repoDir, 'ci/standards-inputs.json', '{}');
+    write(f.repoDir, failure === 'suites content' ? 'ci/suites.json' : 'ci/standards-inputs.json', '{}');
     return Buffer.alloc(0);
   });
   syncBuiltinESMExports(); t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
@@ -193,4 +193,69 @@ test('CLI emits exactly one JSON summary or one refusal line', async (t) => {
   assert.equal(refusal.status, 1);
   assert.equal(refusal.stdout, '');
   assert.match(refusal.stderr, /^adopt-follower: [^\n]+\n$/);
+});
+
+for (const [id, version, generated] of [
+  ['go-strict', '1.0.1', '.golangci.yml'], ['react-ts', '1.0.0', '.prettierrc.json'],
+]) test(`${id}: root file verifies and adoption is reproducible`, async (t) => {
+  const f = fixture('rust', (repo) => {
+    if (id === 'react-ts') return; // This release ships the root formatter file directly.
+    const bytes = Buffer.from('fixture generated bytes\n');
+    write(repo, generated, bytes);
+    write(repo, '.standards/generated.SHA256SUMS', `${digest(bytes)}  ${generated}\n`);
+  }, { base: '1.0.1', [id]: version });
+  t.after(() => fs.rmSync(f.temp, { recursive: true, force: true }));
+  const original = childProcess.execFileSync;
+  t.mock.method(childProcess, 'execFileSync', (file, args, options) => args?.includes('prettier') ? Buffer.alloc(0) : original(file, args, options));
+  syncBuiltinESMExports(); t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  const summary = await adoptFollower(f);
+  const owner = id === 'go-strict' ? 'go' : 'typescript';
+  assert.deepEqual(summary.components, ['base', owner]);
+  const inputs = JSON.parse(fs.readFileSync(path.join(f.repoDir, 'ci/standards-inputs.json')));
+  assert.equal(verifyInstalled(f.repoDir, inputs.manifest, inputs.catalog, inputs.expected), true);
+  assert.ok(inputs.catalog[owner].versions[version].paths.includes(generated));
+  assert.ok(inputs.catalog[owner].versions[version].paths.includes(`.standards/${id}/check.json`));
+  const first = snapshot(f.repoDir);
+  command(f.repoDir, 'reset', '--hard', f.base); command(f.repoDir, 'clean', '-fd');
+  await adoptFollower(f);
+  assert.deepEqual(snapshot(f.repoDir), first);
+});
+
+for (const compact of [false, true]) test(`inserts shared gate in ${compact ? 'compact' : 'canonical'} suites`, async (t) => {
+  const suites = { schema: 'ci-local/1', os_required: 'any', suites: [
+    ...(compact ? [{ id: 'install', required: true, os: 'any', run: ['echo install'] }] : []),
+    ...['fmt', 'clippy', 'test'].map((id) => ({ id, required: true, os: 'any', run: [`cargo ${id}`] })),
+  ] };
+  const before = compact ? '{\n  "schema": "ci-local/1",\n  "os_required": "any",\n  "suites": [\n'
+    + suites.suites.map((suite) => '    ' + JSON.stringify(suite)).join(',\n') + '\n  ]\n}\n'
+    : JSON.stringify(suites, null, 2) + '\n';
+  const f = fixture('rust', (repo) => write(repo, 'ci/suites.json', before));
+  t.after(() => fs.rmSync(f.temp, { recursive: true, force: true }));
+  const summary = await adoptFollower(f);
+  assert.equal(summary.suitesChanged, true);
+  const after = fs.readFileSync(path.join(f.repoDir, 'ci/suites.json'), 'utf8');
+  const { withRequiredGate } = await import('../src/v2-required-suite.mjs');
+  assert.deepEqual(JSON.parse(after), withRequiredGate(suites));
+  assert.equal(JSON.parse(after).suites[compact ? 1 : 0].id, 'standards');
+  if (compact) assert.equal(after.split('\n').filter((line) => !line.includes('"id":"standards"')).join('\n'), before);
+  else assert.equal(after, JSON.stringify(withRequiredGate(suites), null, 2) + '\n');
+});
+
+for (const reason of ['windows gate', 'wrapper', 'other check', 'setup check', 'duplicate owners', 'last compact gate', 'ambiguous suite']) test(`refuses ${reason} without writing`, async (t) => {
+  const f = fixture('rust', (repo) => {
+    if (reason === 'duplicate owners') {
+      write(repo, '.standards.json', JSON.stringify({ profiles: { base: '1.0.1', 'go-base': '1.0.1', 'go-strict': '1.0.1' } }));
+      return;
+    }
+    const suite = reason === 'windows gate' ? { id: 'standards-gate', required: true, os: 'windows', run: ['echo gate'] }
+      : reason === 'wrapper' ? { id: 'standards', required: true, os: 'any', run: ['node wrapper.mjs'] }
+      : { id: reason === 'last compact gate' ? 'install' : 'other', required: true, os: 'any', run: [reason === 'other check' ? 'node .standards/check.mjs' : 'echo test'] };
+    write(repo, 'ci/suites.json', JSON.stringify({ schema: 'ci-local/1', os_required: 'any',
+      ...(reason === 'setup check' ? { setup: ['node .standards/check.mjs'] } : {}),
+      ...(reason === 'ambiguous suite' ? { extra: suite } : {}), suites: [suite] }));
+  });
+  t.after(() => fs.rmSync(f.temp, { recursive: true, force: true }));
+  const before = snapshot(f.repoDir);
+  await assert.rejects(adoptFollower(f), reason === 'duplicate owners' ? /duplicate component name/ : /suites require unsupported changes/);
+  assert.deepEqual(snapshot(f.repoDir), before);
 });
