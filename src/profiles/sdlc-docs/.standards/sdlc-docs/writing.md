@@ -39,12 +39,14 @@ The issue is the coding agent's whole prompt. The agent reads the title and body
 ## PRs: the change delivered
 
 - Title: say what changed, specifically; use the repo's existing title convention. Avoid an identifier or vague label alone.
-- Why and change: explain the reason and consequential implementation choice. Do not narrate the diff or copy the issue.
+- Why and change: explain the reason and consequential implementation choice. Summarize the part of the issue a reviewer needs; a link alone is not enough, and neither is a copy. Do not narrate the diff.
+- Review focus: point the reviewer at the risky or non-obvious part, invariants that must still hold, settled decisions not to reopen, and what is out of scope. Omit it for trivial changes.
 - Verification: actual command/check and result, with relevant evidence linked. State checks not run and why. Distinguish local checks, CI, deployment and production read-back.
+- Approval needed: when a required owner review gates the merge, name the owner and the protected path or rule that requires it.
 - Link the issue. Use `Closes #n` only for work this PR actually resolves; otherwise use a non-closing reference.
 - Add risk/rollback, visible before/after evidence, deviations from the agreed approach, or a reviewer decision when material. Never hide unmet acceptance or remaining work.
 
-Evidence can be three short lines: Changed / Verified / Remaining gaps. Omit empty sections; retain material rationale, issue links, deviations and required fields.
+Evidence can be three short lines: Changed / Verified / Remaining gaps. Generated PRs (factory, bots) follow the same shape; the generator fills these sections from its own evidence. Omit empty sections; retain material rationale, issue links, deviations and required fields.
 
 ## Keep the signal
 

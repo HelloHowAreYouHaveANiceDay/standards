@@ -4,7 +4,7 @@ The standard is [the local writing guide](../src/profiles/sdlc-docs/.standards/s
 
 Reusable starting points:
 - [Task/bug issue](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/ISSUE_TEMPLATE/task.md): factory-ready sections Why, Owned paths, Acceptance, optional settled review rules and out-of-scope lines, Verification, Constraints, Spec; sizing and prompt rules live in the guide's Issues section.
-- [PR](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/PULL_REQUEST_TEMPLATE.md)
+- [PR](../src/profiles/sdlc-docs/.standards/sdlc-docs/templates/.github/PULL_REQUEST_TEMPLATE.md): Why and change, Review focus, Verification, plus Approval needed when an owner review gates the merge.
 
 ## Delivery and adoption
 
@@ -18,6 +18,8 @@ The guide is editorial policy, not a new prose linter or replacement for tests, 
 
 - [Linear: Write issues, not user stories](https://linear.app/method/write-issues-not-user-stories): concrete tasks, plain language and sufficient context.
 - [Google: Writing good CL descriptions](https://google.github.io/eng-practices/review/developer/cl-descriptions.html): specific title, what/why, durable rationale and trade-offs.
+- [Bacchelli and Bird, Expectations, Outcomes, and Challenges of Modern Code Review (ICSE 2013)](https://www.microsoft.com/en-us/research/publication/expectations-outcomes-and-challenges-of-modern-code-review/): understanding the change is the reviewer's main challenge; [Greiler: PR templates](https://awesomecodereviews.com/pull-request-template): an issue link is not enough context for review.
+- [Kubernetes PR template](https://github.com/kubernetes/kubernetes/blob/master/.github/PULL_REQUEST_TEMPLATE.md): a "Special notes for your reviewer" section, the basis for Review focus.
 - [Rails: Bug-report template](https://github.com/rails/rails/blob/main/.github/ISSUE_TEMPLATE/bug_report.md): reproduce, expected/actual, environment.
 - [Anthropic: Effective context engineering](https://anthropic.com/engineering/effective-context-engineering-for-ai-agents): high-signal sufficient context, not arbitrary shortness.
 - [Anthropic: Agent Skills](https://anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills) and [skill authoring](https://docs.anthropic.com/claude/docs/agents-and-tools/agent-skills/best-practices): progressive disclosure, precise triggers, local references and representative evaluation.
