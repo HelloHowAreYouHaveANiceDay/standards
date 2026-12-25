@@ -20,4 +20,4 @@ repo: <repo-name>
 - Agent instructions: AGENTS.md
 - Specs: docs/specs/
 - Decisions: docs/decisions/
-- Current state: spec front matter, `git describe` (deploy tags), Linear project
+- Current state: spec front matter, `git describe` (deploy tags), the configured tracker

@@ -5,7 +5,7 @@
 //   node .standards/sdlc-docs/docs.mjs --scaffold [<dir>]    copy templates that are absent; never overwrite
 //
 // Check prints one line per finding, `<file>: R<n> <what>`, and exits 1 if there is any (0 clean, 2 usage).
-// Rules (zero dependencies, offline; structure only -- not prose, AC tags, AC coverage, Linear or spend):
+// Rules (zero dependencies, offline; structure only -- not prose, AC tags, AC coverage, tracker state or spend):
 //   R1  README.md, AGENTS.md, CLAUDE.md == "@AGENTS.md", docs/specs/ with >=1 spec; no AGENT.md
 //   R2  spec and ADR front matter parses with its required fields (spec: id, title, status, and appetite as a
 //       positive number unless draft; ADR: id, status, date as YYYY-MM-DD)
