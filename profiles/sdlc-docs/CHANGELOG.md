@@ -1,5 +1,9 @@
 # sdlc-docs
 
+## 1.5.0
+
+- PR guidance for review: the PR template adds `## Review focus` (risky part, invariants, settled decisions, out of scope) between Why and change and Verification, and an `Approval needed` line when a required owner review gates the merge. Writing guide: summarize the issue rather than only linking it; generated PRs follow the same shape. Worked PR example shows Review focus. Issue template, parser-read fields, `docs.mjs` checker and AGENTS block are unchanged; scaffold still copies only absent templates. 1.4.0 remains byte-identical.
+
 ## 1.4.0
 
 - Tighter task specs. Task template: optional `## Settled before admission (review rules)` and `## Out of scope (reviewer: do not block on these)` sections between Acceptance and Verification, and acceptance placeholders in trigger/response form. Writing guide: a ready bar (0-3 well-specified rating by a reader who cannot ask questions; 0 or 1 is ready), pre-admission review-route check, end-path semantics, and a precise-acceptance section (one behavior per item, must/should/may meanings, named replacements for vague words, open lists, escape clauses and unscoped absolutes, terms defined once, outcomes not implementation, leave out what the repo already shows, small issues). Basis adds SWE-bench Verified, Copilot/Codex task guidance, EARS, RFC 2119, INCOSE rules and KEP non-goals. Worked example uses the new form. Parser-read fields and order, the `docs.mjs` checker and AGENTS block are unchanged; scaffold still copies only absent templates. 1.3.1 remains byte-identical.

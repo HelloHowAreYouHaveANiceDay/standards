@@ -71,6 +71,10 @@ Better title: `Keep the requested report path after login`
 Keep the same-origin return path through the login redirect. Reject external
 URLs rather than forwarding them, so the fix does not introduce an open redirect.
 
+## Review focus
+- `safeReturnPath()`: only same-origin relative paths pass; `//evil.example` must not.
+- Out of scope: remembering the path across browser restarts (#57).
+
 ## Verification
 - `npm test -- redirect.test.ts`: 6 passed, including the external-URL rejection.
 - Preview: opened a report signed out, signed in, returned to that report.

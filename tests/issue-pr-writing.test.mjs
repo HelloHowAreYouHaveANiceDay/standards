@@ -40,6 +40,11 @@ const assertTemplates = (root) => {
   assert.ok(read(path.join(root, '.github/PULL_REQUEST_TEMPLATE.md')).includes('## Verification'));
 };
 
+test('PR template orders why, review focus, then verification', () => {
+  const pr = read(path.join(std, 'templates/.github/PULL_REQUEST_TEMPLATE.md')).replace(/<!--[\s\S]*?-->/g, '');
+  assert.deepEqual(pr.split('\n').filter(line => line.startsWith('## ')), ['## Why and change', '## Review focus', '## Verification']);
+});
+
 const optionalTaskSections = ['## Settled before admission (review rules)', '## Out of scope (reviewer: do not block on these)'];
 test('task template places optional review-rule sections between Acceptance and Verification', () => {
   const issue = read(path.join(std, 'templates/.github/ISSUE_TEMPLATE/task.md')).replace(/<!--[\s\S]*?-->/g, '');
