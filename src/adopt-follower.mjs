@@ -85,8 +85,10 @@ export async function adoptFollower({ kitDir, repoDir, rev, base }) {
     }
     declarations.get('base').push(['.standards/generated.SHA256SUMS', bytes]);
   }
+  const fixedOutputs = new Set(['ci/standards-inputs.json', '.standards.json', '.standards/lock.json', 'ci/suites.json']);
   const outputs = new Map(), files = [];
   for (const [name, entries] of declarations) for (const [file, bytes] of entries) {
+    if (fixedOutputs.has(file)) throw new Error(`declaration collides with fixed output: ${file}`);
     if (outputs.has(file)) throw new Error(`duplicate declaration: ${file}`);
     outputs.set(file, bytes);
     catalog[name].versions[manifest.components[name].version].paths.push(file);
