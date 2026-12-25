@@ -241,6 +241,38 @@ for (const compact of [false, true]) test(`inserts shared gate in ${compact ? 'c
   else assert.equal(after, JSON.stringify(withRequiredGate(suites), null, 2) + '\n');
 });
 
+test('preserves a required standards-gate with omitted os', async (t) => {
+  const before = JSON.stringify({ schema: 'ci-local/1', os_required: 'any', suites: [
+    { id: 'standards-gate', required: true, run: ['echo gate'] },
+  ] });
+  const f = fixture('go', (repo) => write(repo, 'ci/suites.json', before));
+  t.after(() => fs.rmSync(f.temp, { recursive: true, force: true }));
+  const summary = await adoptFollower(f);
+  assert.equal(summary.suitesChanged, false);
+  assert.equal(fs.readFileSync(path.join(f.repoDir, 'ci/suites.json'), 'utf8'), before);
+  const inputs = JSON.parse(fs.readFileSync(path.join(f.repoDir, 'ci/standards-inputs.json')));
+  assert.equal(verifyInstalled(f.repoDir, inputs.manifest, inputs.catalog, inputs.expected), true);
+});
+
+for (const install of [false, true]) test(`inserts gate before an inline suite following ${install ? 'install' : 'the array opener'}`, async (t) => {
+  const following = { id: 'fmt', required: true, run: ['cargo fmt'] };
+  const suites = { schema: 'ci-local/1', os_required: 'any', suites: [
+    ...(install ? [{ id: 'install', required: true, run: ['echo install'] }] : []), following,
+  ] };
+  const before = (install ? '\t' : '') + JSON.stringify(suites) + '\n';
+  const f = fixture('rust', (repo) => write(repo, 'ci/suites.json', before));
+  t.after(() => fs.rmSync(f.temp, { recursive: true, force: true }));
+  const summary = await adoptFollower(f);
+  assert.equal(summary.suitesChanged, true);
+  const after = fs.readFileSync(path.join(f.repoDir, 'ci/suites.json'), 'utf8');
+  const { withRequiredGate } = await import('../src/v2-required-suite.mjs');
+  const required = withRequiredGate(suites);
+  assert.deepEqual(JSON.parse(after), required);
+  const start = before.indexOf(JSON.stringify(following));
+  assert.equal(after, before.slice(0, start) + JSON.stringify(required.suites[install ? 1 : 0])
+    + ',\n' + (install ? '\t' : '') + before.slice(start));
+});
+
 for (const reason of ['windows gate', 'wrapper', 'other check', 'setup check', 'duplicate owners', 'last compact gate', 'ambiguous suite']) test(`refuses ${reason} without writing`, async (t) => {
   const f = fixture('rust', (repo) => {
     if (reason === 'duplicate owners') {

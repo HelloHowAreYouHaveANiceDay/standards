@@ -119,7 +119,7 @@ export async function adoptFollower({ kitDir, repoDir, rev, base }) {
   const { withRequiredGate } = await import(pathToFileURL(path.join(kitDir, 'src/v2-required-suite.mjs')));
   const suitesBytes = installed('ci/suites.json'), suites = JSON.parse(suitesBytes);
   const unsupported = () => { throw new Error('suites require unsupported changes'); };
-  if (suites.suites?.some((suite) => suite.id === 'standards-gate' && suite.os !== 'any')) unsupported();
+  if (suites.suites?.some((suite) => suite.id === 'standards-gate' && suite.os !== undefined && suite.os !== 'any')) unsupported();
   let required;
   try { required = withRequiredGate(suites); } catch { /* Try the existing timeout repair below. */ }
   const suitesChanged = !isDeepStrictEqual(required, suites);
@@ -138,9 +138,8 @@ export async function adoptFollower({ kitDir, repoDir, rev, base }) {
       const ranges = suiteRanges(text, following);
       if (ranges.length !== 1) unsupported();
       const start = ranges[0][0], lineStart = text.lastIndexOf('\n', start - 1) + 1;
-      const indent = text.slice(lineStart, start);
-      if (!/^[ \t]*$/.test(indent)) unsupported();
-      result = text.slice(0, lineStart) + indent + JSON.stringify(required.suites[index]) + ',\n' + text.slice(lineStart);
+      const indent = /^[ \t]*/.exec(text.slice(lineStart, start))[0];
+      result = text.slice(0, start) + JSON.stringify(required.suites[index]) + ',\n' + indent + text.slice(start);
     }
     if (!isDeepStrictEqual(JSON.parse(result), required)) unsupported();
     outputs.set('ci/suites.json', Buffer.from(result));
