@@ -1,5 +1,9 @@
 # release-local
 
+## 1.1.0
+
+- `watch --config <deploy-watch.json> [--once] [--dry-run] [--only <repo>] [--json]`: one pass of deploy-on-green per configured repo (lock, fetch, sticky state, live read, `ci verify`, ancestor guard, worktree `deploy <sha>`, state and dedupe, quiet output). `check --config` lints the watcher config. Happy path only: stale-lock takeover, timeouts and crash recovery are not included.
+
 ## 1.0.1
 
 - Ship concise local worker policy, including the existing manual decisions and the limits of automated checks. No checker behavior change.

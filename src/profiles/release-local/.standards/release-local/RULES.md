@@ -14,3 +14,7 @@ Explicit `release <tag>` requires a clean checkout with HEAD at the tag's commit
 - Deployment loads the repository's secret env file through the harness and redacts values in step output. Missing secrets fail unless `ci/deploy.json` explicitly sets `secrets: false`; do not add that exception to evade credential provisioning. Document names, never values.
 - Release `--dry-run` still executes build steps and writes hashed output; it skips publishing and post hooks. It is not a side-effect-free config check. Inspect configured build/deploy steps before any authorized execution.
 - Post hooks run AFTER publication. A `post-failed` result means the release IS published, not rolled back: report the published state and failed hook to the operator rather than blindly retrying publication or claiming nothing changed.
+
+## watch
+
+`release.mjs watch --config <deploy-watch.json>` is an operator/scheduler verb, not a worker handoff. It deploys only through `release.mjs deploy <sha>` (never directly), only when `ci verify` is green and the live commit is an ancestor of main's head, and it is quiet when healthy: stdout lines report only deploys, failures and errors. `check --config <deploy-watch.json>` lints the watcher config.
