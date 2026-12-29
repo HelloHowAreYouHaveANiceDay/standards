@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 const source = fs.readFileSync(new URL('../src/profile-commands.mjs', import.meta.url), 'utf8');
 
 function fixture(run) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'profile-commands-test-'));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'profile-commands-test-')));
   try {
     fs.writeFileSync(path.join(root, 'profile-commands.mjs'), source);
     fs.writeFileSync(path.join(root, 'run.mjs'), `
