@@ -5,6 +5,12 @@
 //   node .standards/release-local/release.mjs release <tag> [--dry-run] [--repo OWNER/REPO]
 //   node .standards/release-local/release.mjs deploy <sha>  [--dry-run] [--repo NAME]
 //   node .standards/release-local/release.mjs check          lint ci/release.json and ci/deploy.json (those that exist)
+//   node .standards/release-local/release.mjs check --config <deploy-watch.json>   also lint a watcher config
+//   node .standards/release-local/release.mjs watch --config <deploy-watch.json> [--once] [--dry-run] [--only <repo>] [--json]
+//
+// watch: one pass over the configured repos (the host scheduler repeats it). Deploys origin/main's head only when ci verify is
+//   green and the live commit is an ancestor of it, and only through `release.mjs deploy <sha>` in a throwaway worktree.
+//   Quiet when healthy: stdout lines are the notification channel. Exit 0 after a pass, 3 config-invalid/state-dir, 64 usage.
 //
 // release <tag>: checkout must be clean and HEAD == the tag's commit. version (from the repo's ci/release.json version
 //   source) must equal the tag minus tag_prefix (default "v"). `ci verify --sha <commit>` (the sibling ci-local vendored
@@ -28,7 +34,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 const RELEASE_PATH = 'ci/release.json';
 const DEPLOY_PATH = 'ci/deploy.json';
 
@@ -282,6 +288,46 @@ export function cmdDeploy(o) {
   return { exit: 0, result };
 }
 
+// ---------- watch config ----------
+const WATCH_CFG = 'deploy-watch.json';
+const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+// Findings are unprefixed, named by JSON path.
+export function validateWatch(m) {
+  if (!isObj(m)) return ['not a JSON object'];
+  const e = [];
+  for (const k of Object.keys(m)) if (!['schema', 'state_dir', 'paused', 'repos'].includes(k)) e.push(`${k} is not a known key`);
+  if (m.schema !== 'deploy-watch/1') e.push('schema must be "deploy-watch/1"');
+  if (typeof m.state_dir !== 'string' || !path.isAbsolute(m.state_dir)) e.push('state_dir must be an absolute path');
+  if (m.paused !== undefined && typeof m.paused !== 'boolean') e.push('paused must be a boolean');
+  if (!Array.isArray(m.repos) || !m.repos.length) { e.push('repos must be a non-empty array'); return e; }
+  const seen = new Map();
+  m.repos.forEach((r, i) => {
+    const at = `repos[${i}]`;
+    if (!isObj(r)) { e.push(`${at} must be an object`); return; }
+    for (const k of Object.keys(r)) if (!['repo', 'clone', 'live_url', 'paused'].includes(k)) e.push(`${at}.${k} is not a known key`);
+    if (typeof r.repo !== 'string' || !/^[\w.-]+$/.test(r.repo) || r.repo === '.' || r.repo === '..') e.push(`${at}.repo must match ^[\\w.-]+$ and not be . or ..`);
+    else {
+      const key = r.repo.toLowerCase();
+      if (seen.has(key)) e.push(`${at}.repo duplicates repos[${seen.get(key)}].repo (case-insensitive)`); else seen.set(key, i);
+    }
+    if (typeof r.clone !== 'string' || !path.isAbsolute(r.clone)) e.push(`${at}.clone must be an absolute path`);
+    let okUrl = false;
+    if (typeof r.live_url === 'string') { try { okUrl = ['http:', 'https:'].includes(new URL(r.live_url).protocol); } catch { /* invalid */ } }
+    if (!okUrl) e.push(`${at}.live_url must be an http: or https: URL`);
+    if (r.paused !== undefined && typeof r.paused !== 'boolean') e.push(`${at}.paused must be a boolean`);
+  });
+  return e;
+}
+// Returns {cfg, findings} with findings prefixed `deploy-watch.json: `.
+function readWatchConfig(file) {
+  let j;
+  try { j = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')); } catch (x) {
+    return { cfg: null, findings: [`${WATCH_CFG}: ${x instanceof SyntaxError ? 'not valid JSON' : 'cannot read file'} (${x.message})`] };
+  }
+  const findings = validateWatch(j).map((f) => `${WATCH_CFG}: ${f}`);
+  return { cfg: findings.length ? null : j, findings };
+}
+
 // ---------- check ----------
 function cmdCheck(o) {
   const cwd = path.resolve(o.root ?? process.cwd());
@@ -290,7 +336,122 @@ function cmdCheck(o) {
     if (!fs.existsSync(path.join(cwd, rel))) continue;
     try { for (const e of validate(JSON.parse(fs.readFileSync(path.join(cwd, rel), 'utf8')))) findings.push(`${rel}: ${e}`); } catch (e) { findings.push(`${rel}: not valid JSON (${e.message})`); }
   }
+  if (o.config !== undefined) findings.push(...readWatchConfig(o.config).findings);
   return { exit: findings.length ? 1 : 0, result: { findings } };
+}
+
+// ---------- watch ----------
+const firstLine = (t) => String(t ?? '').split('\n')[0].trim();
+const tail20 = (t) => String(t).split('\n').slice(-20).join('\n');
+function readState(file) {
+  try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); return isObj(j) ? j : null; } catch { return null; }
+}
+function writeState(stateDir, repo, st) {
+  const tmp = path.join(stateDir, `.${repo}.json.${process.pid}.tmp`);
+  fs.writeFileSync(tmp, `${JSON.stringify({ ...st, at: new Date().toISOString() })}\n`);
+  fs.renameSync(tmp, path.join(stateDir, `${repo}.json`));
+}
+async function readLive(url) {
+  const bad = (m) => new RelError('live', m);
+  let res;
+  try { res = await fetch(url, { signal: AbortSignal.timeout(15000) }); } catch (x) { throw bad(`live read failed: ${x?.cause?.code ?? x?.message ?? x}`); }
+  if (!res.ok) throw bad(`live read returned HTTP ${res.status}`);
+  let j;
+  try { j = JSON.parse(await res.text()); } catch { throw bad('live body is not JSON'); }
+  if (!isObj(j) || typeof j.commit !== 'string' || !/^[0-9a-f]{7,40}$/i.test(j.commit)) throw bad('live commit is not 7-40 hex characters');
+  return j.commit.toLowerCase();
+}
+
+// One repo, lock already held. Fills st.sha as soon as the head is known. Returns the entry.
+async function watchPass(r, ctx, st) {
+  const { stateDir, dry, emit } = ctx;
+  const entry = (outcome, extra = {}) => ({ repo: r.repo, outcome, sha: st.sha, ...extra });
+  const stateFile = path.join(stateDir, `${r.repo}.json`);
+  // Reported outcomes: dedupe against the stored state, print, then persist (dry runs touch no state).
+  const report = (outcome, step, lines, extra = {}) => {
+    const prev = dry ? null : readState(stateFile);
+    const same = prev && prev.sha === st.sha && prev.outcome === outcome && (prev.step ?? null) === step;
+    if (!same) for (const l of lines) emit(l);
+    return { ...entry(outcome, extra), ...(step ? { step } : {}), persist: !dry && !same ? { sha: st.sha, outcome, step } : null };
+  };
+  const fail = (step, message) => report('error', step, [`${r.repo} error ${step}: ${firstLine(message)}`], { step, message: firstLine(message) });
+  const f = git(r.clone, ['fetch', 'origin', 'main', 'refs/ci/*:refs/ci/*']);
+  if (f.code !== 0) return fail('fetch', f.err.trim() || f.out.trim() || `git fetch exited ${f.code}`);
+  const rp = git(r.clone, ['rev-parse', '--verify', 'origin/main^{commit}']);
+  if (rp.code !== 0) return fail('fetch', rp.err.trim() || `git rev-parse exited ${rp.code}`);
+  const head = rp.out.trim(); st.sha = head;
+  const sha7 = head.slice(0, 7);
+  if (!dry) {
+    const prev = readState(stateFile);
+    if (prev && prev.sha === head && (prev.outcome === 'deployed' || prev.outcome === 'deploy-failed')) return entry('skipped');
+  }
+  let live;
+  try { live = await readLive(r.live_url); } catch (x) { if (x instanceof RelError) return fail(x.code, x.message); throw x; }
+  if (head.startsWith(live)) return entry('up-to-date');
+  const ci = path.join(r.clone, '.standards', 'ci-local', 'ci.mjs');
+  if (!fs.existsSync(ci)) return fail('verify', `${ci} not found`);
+  const v = runArgv([process.execPath, ci, 'verify', '--sha', head, '--json'], { cwd: r.clone });
+  if (v.code === 2) return entry('pending');
+  if (v.code === 1) return report('ci-failed', null, [`${r.repo} ci-failed ${sha7}`]);
+  if (v.code !== 0) return fail('verify', `ci verify exited ${v.code}`);
+  if (git(r.clone, ['merge-base', '--is-ancestor', live, head]).code !== 0) return report('not-descendant', null, [`${r.repo} not-descendant ${sha7}`]);
+  const wt = path.join(stateDir, 'wt', r.repo);
+  fs.mkdirSync(path.dirname(wt), { recursive: true });
+  const add = git(r.clone, ['worktree', 'add', '--detach', wt, head]);
+  if (add.code !== 0) return fail('worktree', add.err.trim() || add.out.trim() || `git worktree add exited ${add.code}`);
+  let d; let removeErr = null;
+  try {
+    d = runArgv([process.execPath, path.join(wt, '.standards', 'release-local', 'release.mjs'), 'deploy', head, ...(dry ? ['--dry-run'] : []), '--json'], { cwd: wt });
+  } finally {
+    const rm = git(r.clone, ['worktree', 'remove', '--force', wt]);
+    if (rm.code !== 0) removeErr = rm.err.trim() || `git worktree remove exited ${rm.code}`;
+  }
+  if (removeErr) throw new Error(removeErr);
+  let env = null; try { env = JSON.parse(d.out); } catch { /* no envelope */ }
+  if (d.code === 0 && isObj(env) && env.ok === true) {
+    if (dry) { emit(`${r.repo} would deploy ${sha7}`); return entry('dry-run'); }
+    return report('deployed', null, [`${r.repo} deployed ${sha7}`]);
+  }
+  const err = isObj(env) && isObj(env.error) ? env.error : {};
+  const code = typeof err.code === 'string' && err.code ? err.code : 'no-envelope';
+  const message = tail20(typeof err.message === 'string' ? err.message : `deploy printed no envelope (exit ${d.code})`);
+  return report('deploy-failed', 'deploy', [`${r.repo} deploy failed ${sha7}: ${code}`, ...(message ? message.split('\n') : [])], { step: 'deploy', message });
+}
+
+async function watchRepo(r, ctx) {
+  const st = { sha: null };
+  if (ctx.paused || r.paused) return { repo: r.repo, outcome: 'paused', sha: null };
+  const lock = path.join(ctx.stateDir, `${r.repo}.lock`);
+  let held = false; let entry;
+  const internal = (x) => {
+    const m = firstLine(x?.message ?? x);
+    ctx.emit(`${r.repo} error internal: ${m}`);
+    return { repo: r.repo, outcome: 'error', sha: st.sha, step: 'internal', message: m };
+  };
+  try {
+    try { const fd = fs.openSync(lock, 'wx'); held = true; try { fs.writeSync(fd, `${process.pid}\n`); } finally { fs.closeSync(fd); } } catch (x) {
+      if (x?.code === 'EEXIST') return { repo: r.repo, outcome: 'locked', sha: null };
+      throw x;
+    }
+    entry = await watchPass(r, ctx, st);
+    const { persist } = entry; delete entry.persist;
+    if (persist) writeState(ctx.stateDir, r.repo, persist);
+  } catch (x) { entry = internal(x); } finally {
+    if (held) { try { fs.unlinkSync(lock); } catch (x) { entry = internal(x); } }
+  }
+  return entry;
+}
+
+export async function cmdWatch(o) {
+  if (o.config === undefined) throw usage('watch needs --config <deploy-watch.json>');
+  const { cfg, findings } = readWatchConfig(o.config);
+  if (!cfg) throw new RelError('config-invalid', findings.join('; '), 3);
+  if (o.only !== undefined && !cfg.repos.some((r) => r.repo === o.only)) throw usage(`--only ${o.only} is not in repos`);
+  try { fs.mkdirSync(cfg.state_dir, { recursive: true }); } catch (x) { throw new RelError('state-dir', `cannot create ${cfg.state_dir}: ${x.message}`, 3); }
+  const ctx = { stateDir: cfg.state_dir, dry: !!o['dry-run'], paused: cfg.paused === true, emit: (l) => { if (!o.json) process.stdout.write(`${l}\n`); } };
+  const repos = [];
+  for (const r of cfg.repos) if (o.only === undefined || r.repo === o.only) repos.push(await watchRepo(r, ctx));
+  return { exit: 0, result: { repos }, quiet: true };
 }
 
 // ---------- main ----------
@@ -300,7 +461,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a.startsWith('--')) {
       const eq = a.indexOf('='); const k = eq > 0 ? a.slice(2, eq) : a.slice(2);
-      if (['json', 'dry-run', 'help'].includes(k)) o[k] = true;
+      if (['json', 'dry-run', 'help', 'once'].includes(k)) o[k] = true;
       else if (eq > 0) o[k] = a.slice(eq + 1);
       else if (i + 1 < argv.length) o[k] = argv[++i];
       else throw usage(`--${k} needs a value`);
@@ -308,16 +469,17 @@ function parseArgs(argv) {
   }
   return o;
 }
-const VERBS = { release: cmdRelease, deploy: cmdDeploy, check: cmdCheck };
+const VERBS = { release: cmdRelease, deploy: cmdDeploy, check: cmdCheck, watch: cmdWatch };
 
-export function main(argv) {
+export async function main(argv) {
   let json = argv.includes('--json');
   try {
     const o = parseArgs(argv); json = !!o.json;
     const verb = o._[0];
     if (!verb || o.help) { process.stdout.write(`release-local ${VERSION}: verbs ${Object.keys(VERBS).join(' | ')} (--json for the envelope)\n`); return verb ? 0 : 64; }
     if (!VERBS[verb]) throw usage(`unknown verb "${verb}"`);
-    const { exit, result } = VERBS[verb](o);
+    const { exit, result, quiet } = await VERBS[verb](o);
+    if (quiet && !json) return exit;
     process.stdout.write(json ? `${JSON.stringify({ ok: true, result })}\n` : `${verb}: ${verb === 'check' ? (result.findings.length ? result.findings.join('\n') : 'release-local config ok') : JSON.stringify(result)}\n`);
     return exit;
   } catch (e) {
@@ -329,5 +491,5 @@ export function main(argv) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }
